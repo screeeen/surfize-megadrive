@@ -52,4 +52,12 @@ void Effect_clearAll(void);
 void Effect_bombFlash(void);
 void Effect_bombCancel(void);
 
+// El aro de cuando la nave recoge (activa) una nave holo: petición del
+// usuario del 2026-11-27, no sale ni de MonsterLite ni del GML. Sólo dibujo:
+// medio segundo, un aro cerrado del azul de la holo activa que crece alrededor de (x, y) y se apaga
+// parpadeando. Sus sprites se reparten aparte (Effect_initHoloRing), al final
+// de todo, para que si la tabla del VDP se llena sean lo primero que se cae.
+void Effect_initHoloRing(void);
+void Effect_holoRing(fix16 x, fix16 y);
+
 #endif

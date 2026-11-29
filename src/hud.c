@@ -56,7 +56,8 @@ static const u16 bigGlyphR[16] = { 0xFFF0, 0xFFF0, 0xF03C, 0xF03C, 0xF03C, 0xF03
 // Las cifras en amarillo (BEST y COINS: "<color=yellow>" en S/HUD.cs:329,
 // 374) y la admiración en rojo de "!!!" ("<color=red>", 505). La fuente del
 // sistema sólo pinta el índice 15 de PAL0, que es el blanco; las copias van
-// con los índices 14 y 13 de PAL0, que no usa nadie más.
+// con los índices 14 y 13 de PAL0, que no usa nadie más. (El 5 de PAL0 es
+// la plata de los rayos, src/beam.c.)
 #define HUD_IDX_YELLOW  14
 #define HUD_IDX_RED     13
 #define HUD_COL_YELLOW  0x00EE      // Color.yellow (1, 0.92, 0.016)
@@ -166,6 +167,7 @@ static bool arenaWant, arenaOn;
 static bool holdWant, holdOn;
 static bool alertWant, alertOn;
 static bool levelWant, levelOn;
+static bool levelHeld;      // pausa entre niveles: el mensaje no caduca
 static u16  levelShownLv;
 static u32  levelShownFactor;
 
@@ -959,6 +961,7 @@ void HUD_newGame(void)
     // en el menú). El grupo sigue desde donde lo dejó runOut.
     arenaWant = TRUE;
     holdWant = alertWant = levelWant = FALSE;
+    levelHeld = FALSE;
     alertLeft = 0;
     levelWaits = 0;
     coinsHide = 0;
@@ -977,6 +980,7 @@ void HUD_clear(void)
     holdWant = holdOn = FALSE;
     alertWant = alertOn = FALSE;
     levelWant = levelOn = FALSE;
+    levelHeld = FALSE;
     levelWaits = 0;
     alertLeft = 0;
     coinsHide = 0;
@@ -1030,6 +1034,17 @@ void HUD_levelUp(void)
     if (levelWaits < HUD_LEVEL_WAITS) levelLeft[levelWaits++] = ML_LEVEL_MSG_F;
 }
 
+void HUD_levelHold(bool on)
+{
+    // Al soltar la pausa el mensaje sigue hasta que acaben sus 155 f, que han
+    // seguido contando durante la pausa: dura lo más largo de las dos cosas
+    // (con la pausa corta del nivel 5-6 se quitaba al instante; lo vio el
+    // verificador el 2026-11-28).
+    levelHeld = on;
+    if (on) levelWant = TRUE;
+    else if (levelWaits == 0) levelWant = FALSE;
+}
+
 void HUD_waveAlert(void)
 {
     // globales.OLEADA = "!!!"; oleadaT sólo vuelve a 30 cuando se acaba.
@@ -1059,7 +1074,10 @@ void HUD_tick(bool timeRuns)
 
         for (i = 0; i < levelWaits; i++)
         {
-            if (--levelLeft[i] == 0) levelWant = FALSE;     // showNewLevel = false
+            if (--levelLeft[i] == 0)
+            {
+                if (!levelHeld) levelWant = FALSE;   // showNewLevel = false
+            }
             else levelLeft[j++] = levelLeft[i];
         }
         levelWaits = (u8)j;

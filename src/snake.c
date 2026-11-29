@@ -256,7 +256,9 @@ bool Snake_spawn(u8 type)
         // dos tipos del GML (Q2) llevan los valores del prefab culobicho:
         // velocidad por nivel con maxSpeed 4, turningSpeedMax 10 y hp 4.
         Entity_spawnML(&s->e, Hole_x(h), Hole_y(h),
-                       Entity_mlSpeed(g_level, ML_SNAKE_MAX_MU),
+                       (fix16)((((s32)Entity_mlSpeed(g_level, ML_SNAKE_MAX_MU)
+                                 * ML_SNAKE_SPEED_NUM) + (ML_SNAKE_SPEED_DEN / 2))
+                               / ML_SNAKE_SPEED_DEN),
                        ML_SNAKE_TURN_K_MAX,
                        (type == SNAKE_TYPE_1) ? SNAKE1_HP : SNAKE2_HP);
 
@@ -324,8 +326,8 @@ void Snake_updateAll(bool hasTarget, fix16 tx, fix16 ty)
         // mientras sale de él.
         for (h = 0; h < HOLE_COUNT; h++)
         {
-            if (((u16)(s->headIX - F2I(Hole_x(h)) + 8) < 16) &&
-                ((u16)(s->headIY - F2I(Hole_y(h)) + 8) < 16))
+            if (((u16)(s->headIX - Hole_posX[h] + 8) < 16) &&
+                ((u16)(s->headIY - Hole_posY[h] + 8) < 16))
             {
                 active[h] = TRUE;
                 break;
@@ -389,10 +391,19 @@ void Snake_updateAll(bool hasTarget, fix16 tx, fix16 ty)
 
             // oCu1 mira a oCu2 y oCu2 mira a oCu1.
             {
-                const u8 f1 = Entity_angleFrame8(Fast_angle(I2F(pix[prev]), I2F(piy[prev]),
-                                                            I2F(pix[last]), I2F(piy[last])));
-                const u8 f2 = Entity_angleFrame8(Fast_angle(I2F(pix[last]), I2F(piy[last]),
-                                                            I2F(pix[prev]), I2F(piy[prev])));
+                // Fast_angle de B a A es el de A a B más 180 grados (módulo
+                // 360) salvo con los dos en el mismo punto, que da 0 en los
+                // dos sentidos: un Fast_angle (~500 ciclos) en vez de dos,
+                // con los mismos frames.
+                const fix16 a1 = Fast_angle(I2F(pix[prev]), I2F(piy[prev]),
+                                            I2F(pix[last]), I2F(piy[last]));
+                const bool same = (pix[prev] == pix[last]) && (piy[prev] == piy[last]);
+                const u8 f1 = Entity_angleFrame8(a1);
+                // Se resta en vez de sumar a partir de 180: a1 llega hasta
+                // FIX16(360) = 23040 y a1 + FIX16(180) se sale del s16 por
+                // encima de ~332 grados (lo vio el verificador).
+                const fix16 a2 = (a1 >= FIX16(180)) ? (a1 - FIX16(180)) : (a1 + FIX16(180));
+                const u8 f2 = same ? f1 : Entity_angleFrame8(a2);
 
                 if (prev < s->spread)
                 {
@@ -654,13 +665,19 @@ bool Snake_closestHead(s16 x, s16 y, s16 *outX, s16 *outY, s32 *best)
     for (i = 0; i < MAX_SNAKES; i++)
     {
         const SnakeSlot *s = &snakes[i];
-        s32 dx, dy, d;
+        s16 dx, dy;
+        s32 d;
 
         if (!s->e.active) continue;
 
+        // Diferencias en 16 bits y producto de 16x16 (muls.w), como en
+        // Snake_closest: con dx y dy en s32 el compilador llamaba seis veces
+        // a __mulsi3 (~2100 ciclos por llamada, medido). Las posiciones salen
+        // de un fix16 (-512..511 px), así que la diferencia cabe en s16 y el
+        // resultado es el mismo.
         dx = s->headIX - x;
         dy = s->headIY - y;
-        d = (dx * dx) + (dy * dy);
+        d = (s32)(dx * dx) + (s32)(dy * dy);
         if (d < *best) { *best = d; *outX = s->headIX; *outY = s->headIY; found = TRUE; }
     }
 
@@ -713,6 +730,42 @@ bool Snake_hitPoint(s16 x, s16 y, bool *killed, bool *body)
     }
 
     return FALSE;
+}
+
+void Snake_pointBox(CollBox *b)
+{
+    const s16 w = COLL_CIRCLE_WINDOW(ML_SNAKE_REACH);
+    u16 i;
+
+    Coll_boxClear(b);
+
+    for (i = 0; i < MAX_SNAKES; i++)
+    {
+        const SnakeSlot *s = &snakes[i];
+
+        if (!s->e.active) continue;
+
+        // Lo mismo que mira Snake_hitPoint: la cabeza con su ventana y los
+        // eslabones con la caja de descarte (que ya lleva el radio dentro).
+        Coll_boxAdd(b, s->headIX - w, s->headIY - w, s->headIX + w, s->headIY + w);
+        if (s->followers) Coll_boxAdd(b, s->bbX0, s->bbY0, s->bbX1, s->bbY1);
+    }
+}
+
+void Snake_headBox(CollBox *b)
+{
+    const s16 w = COLL_CIRCLE_WINDOW(ML_SNAKE_REACH);
+    u16 i;
+
+    Coll_boxClear(b);
+
+    for (i = 0; i < MAX_SNAKES; i++)
+    {
+        const SnakeSlot *s = &snakes[i];
+
+        if (s->e.active)
+            Coll_boxAdd(b, s->headIX - w, s->headIY - w, s->headIX + w, s->headIY + w);
+    }
 }
 
 bool Snake_damageNoKill(s16 x, s16 y, s16 w, s16 h, s16 dmg)

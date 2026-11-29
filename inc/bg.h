@@ -23,6 +23,15 @@
 
 #define BG_PAL PAL3
 
+// El índice 15 de la línea del fondo (que el fondo no usa: sólo el 1-9) es el
+// azul claro de la nave holo inerte (decisión del usuario del 2026-11-27,
+// opción B1 de docs/PORT_AUDIT_GML.md, "Recoger una nave holo"): la holo
+// inerte se dibuja con BG_PAL y su azul está en el 15 (tools/gm2md.py, que en
+// PAL1 es el mismo azul que el 5). Todas las paletas del fondo lo llevan
+// (src/bg.c), y el fogonazo rojo del menú vuelve a ellas.
+#define BG_HOLO_IDX     15
+#define BG_HOLO_COLOR   0x0E86      // 0x0BGR: (109, 146, 255)
+
 // Cuántos fondos hay en la ROM (ver la tabla de src/bg.c).
 #define BG_COUNT 1
 

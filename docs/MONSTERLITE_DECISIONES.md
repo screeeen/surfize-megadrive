@@ -136,3 +136,27 @@ Respuestas a las preguntas abiertas de `docs/MONSTERLITE_GAP.md` §6. Mandan sob
 | 50 fps | Seguir con los pasos 2 a 5 del plan, con las mismas reglas (bajas iguales a HEAD, sin tocar topes, sin sonido a 6,65 kHz ni IA cada 2 frames sin preguntar). |
 | Arquitectura | **"Piensa siempre en una arquitectura que facilite un futuro port"**: lógica separada del hardware, cada rutina en ensamblador con su versión en C (`PORT_NO_ASM`), generadores documentados, topes del hardware con nombre y en un sitio. Sin refactor grande ahora: aplicarlo a lo que se toque y documentar lo que lo rompe (`docs/PORT_AUDIT_GML.md`, "Arquitectura para portar"). |
 | Uso semanal | Pausa al 60 %: entregar por pasos que compilen y estén documentados. |
+| Color de los rayos | **Al azar entre tres** para cada rayo, al nacer: verde (el (70, 255, 0) de MonsterLite, 0x0E4 en el VDP), blanco, o azul/plata (que sigue alternando entre los dos como antes). Sin tiles nuevos: el índice 5 de cada línea de paleta (ver `docs/PORT_AUDIT_GML.md`, "Los rayos se ven"). |
+
+## Decisiones del 2026-11-27 (pausa entre niveles)
+
+- Al subir de nivel el mensaje se queda en pantalla y dejan de salir oleadas; cuando muere el último enemigo del nivel anterior se esperan 2 s (100 f), se quita el mensaje y vuelven las oleadas. No está en MonsterLite. Detalle en `docs/PORT_AUDIT_GML.md`, "Pausa entre niveles".
+- Las pausas son progresivas (decisión posterior del mismo día): sin pausa del 2 al 4; del 5 al 6 sólo hasta limpiar la arena (10 s como mucho); 0,5 / 1 / 1,5 s en el 7 / 8 / 9; 2 s desde el 10. Tabla `levelPauses` en `src/game.c`.
+
+## Decisiones del 2026-11-27 (recoger una nave holo)
+
+- Al recoger (activar) una nave holo, un aro alrededor de ella durante medio segundo. No está en MonsterLite ni en el GML. Arte y tiempos inventados: un aro blanco de 11 px de radio que crece 4 px y parpadea al final, 25 frames. Detalle en `docs/PORT_AUDIT_GML.md`, "Recoger una nave holo: el aro".
+- La holo inerte en un azul más claro: **opción B1**. La moneda deja el índice 15 de PAL1 (oliva 0x0022 -> el 8, 0x0222); el 15 de PAL1 pasa a ser el azul de la holo (0x0E00, igual que el 5) y la holo inerte va en PAL3, con su 15 en azul claro 0x0E86. Recogida, vuelve a PAL1 con su color de siempre. Los rayos no cambian.
+
+## Decisiones del 2026-11-28
+
+- Los gusanos van un 10 % más lentos en todos los niveles (velocidad sorteada × 9/10). Detalle en `docs/PORT_AUDIT_GML.md`, "Gusanos un 10 % más lentos".
+- El aro de recoger una nave holo, **cerrado** (sin huecos en ningún frame) y en el azul de la holo activa: crece de 9 a 14 px de radio en medio segundo y parpadea al final. Detalle en `docs/PORT_AUDIT_GML.md`, "Recoger una nave holo: el aro".
+- Al comprar un arma en la tienda, trae la munición de **un paquete** de esa arma (LASER 4, TWAY 10, CIRCULAR 4, MOIRE 3). Invención: MonsterLite no da munición al comprar. Ver `docs/PORT_AUDIT_GML.md`, auditoría del LASER.
+
+## Decisiones del 2026-11-29
+
+- En la tienda (GEAR), izquierda y derecha cambian el arma equipada en cualquier fila, no sólo en el estante.
+- En las filas de armas de pago, el botón sólo compra: no equipa (ni la recién comprada) y, si ya está comprada, no hace nada.
+- Munición por paquete: LASER 25, PIVOT 10, PARA 20, CIRCULAR 10, MOIRE 30 (WBLOCK y TWAY sin cambios, 10).
+- PARA: sin el haz de colores (object0/object1); sólo las balas azules, sin tope de una a la vez y una cada 4 frames. Reversible con `PARA_GML` 1.

@@ -8,6 +8,7 @@
 #include "hud.h"
 #include "weapon.h"
 #include "achieve.h"
+#include "powerup.h"
 
 #define COLS            (PLAYFIELD_W / 8)
 #define ROW_CREDITS     (GML_POS(1200 * 70 / 100) / 8)      // fila 21
@@ -955,10 +956,11 @@ static bool storeInput(u16 pressed)
     if (pressed & BUTTON_UP)   { stItem = (stItem + ST_ITEMS - 1) % ST_ITEMS; stDirty = TRUE; }
     if (pressed & BUTTON_DOWN) { stItem = (stItem + 1) % ST_ITEMS; stDirty = TRUE; }
 
-    if (stItem == ST_ITEM_SHELF)
+    // Izquierda y derecha cambian el arma equipada entre las que se pueden
+    // elegir (setMeOnly), y anuncian su nombre. En MonsterLite sólo en el
+    // estante; desde el 2026-11-29 en cualquier fila de la tienda (decisión
+    // del usuario).
     {
-        // El estante: izquierda y derecha cambian el arma equipada entre las
-        // que se pueden elegir (setMeOnly), y anuncian su nombre.
         if (pressed & BUTTON_LEFT)
         {
             s16 w = (s16)g_weaponIndex - 1;
@@ -994,15 +996,18 @@ static bool storeInput(u16 pressed)
             if (g_coins < storePrice[stItem]) return FALSE;
             g_coins -= storePrice[stItem];
             g_weaponsBought |= (u16)(1 << w);
+            // Con la munición de UN paquete de esa arma (decisión del usuario
+            // del 2026-11-28; en MonsterLite se compra sin munición).
+            g_ammo[w] += Pow_packAmmo(w);
             Game_checkWeapons();
             // Bloque 10: comprar el arma (el orden de storeWeapon es el de
             // los logros). La recompensa entra en el saldo ya.
             Achieve_unlock(ACH_BUY_LASER + stItem);
         }
-        // Comprada (o recién comprada): se equipa. Dura hasta apagar (sin
-        // SRAM).
-        g_weaponIndex = w;
-        Audio_speech(g_weaponIndex);
+        // En MonsterLite el botón también equipaba el arma comprada. Desde el
+        // 2026-11-29 sólo compra (decisión del usuario): el arma se elige con
+        // izquierda/derecha en cualquier fila, y si ya está comprada el botón
+        // no hace nada.
         return FALSE;
     }
 

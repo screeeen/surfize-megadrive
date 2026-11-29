@@ -68,8 +68,15 @@ SPRITE_PAL = [
     (0, 255, 255),      # 12 (0,255,255)   cian del paquete
     (0, 146, 146),      # 13 (13,162,162)  cian medio
     (73, 36, 36),       # 14 (79,21,21)    rojo oscuro del borde
-    (36, 36, 0),        # 15 (51,42,15)    oliva oscuro
+    # 15: el azul de la nave holo, copia del 5 (decisión del usuario del
+    # 2026-11-27, opción B1 de docs/PORT_AUDIT_GML.md, "Recoger una nave
+    # holo"). Era el oliva oscuro (36, 36, 0), que sólo usaba la moneda
+    # (tools/ml_coin.py ya no lo elige). Con el azul repetido, el más cercano
+    # sigue siendo el 5 en caso de empate (comparación estricta), así que
+    # nada más cambia; sólo los frames TRI pasan su azul al 15 (HOLO_BLUE_IDX).
+    (0, 0, 255),        # 15 azul de la nave holo (= 5)
 ]
+HOLO_BLUE_IDX = 15      # src/projectile.c: la holo inerte va en PAL3, donde el 15 es azul claro
 
 # Paleta del plano A (línea PAL2): los agujeros y todo lo que espera en el
 # suelo. Estaba con cuatro grises, y por eso los paquetes y los power-ups
@@ -473,6 +480,10 @@ def projectile_sheet():
             idx = to_indices(rgba, cell, SPRITE_PAL)
             if name == "TRI":
                 idx = add_shadow(idx, cell, *SHADOW_AIR)
+                # Su azul, del 5 al 15: en PAL1 es el mismo color, y el 5 de
+                # las otras líneas es el de los rayos (inc/beam.h), así que
+                # la holo inerte puede ir en PAL3 sin salir verde ni blanca.
+                idx = bytearray(HOLO_BLUE_IDX if v == 5 else v for v in idx)
             rows.append(idx)
             offsets.append((rx, ry))
 

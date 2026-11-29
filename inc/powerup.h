@@ -61,6 +61,9 @@ void Pow_drop(fix16 x, fix16 y, bool packOnly);
 bool Pow_spawnML(u8 type, fix16 x, fix16 y);
 
 bool Pow_collect(s16 cx, s16 cy, u8 weaponIndex, PowerPickup *out);
+// La munición que da un paquete del arma 'weapon' (WPN_*). También la que se
+// regala al comprarla en la tienda (src/menu.c, decisión del 2026-11-28).
+u16 Pow_packAmmo(u8 weapon);
 
 u16 Pow_count(u8 type);
 

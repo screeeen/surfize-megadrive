@@ -3,6 +3,7 @@
 
 #include <genesis.h>
 #include "arena.h"
+#include "collision.h"
 
 // ===========================================================================
 // Gusanos (oCabeza1 y oCabeza2b)
@@ -124,6 +125,17 @@ void Snake_killSlot(u16 slot);
 
 // Versión de punto de Snake_hit, para las astillas (ver inc/enemy.h).
 bool Snake_hitPoint(s16 x, s16 y, bool *killed, bool *body);
+
+// Caja (bordes incluidos) fuera de la cual Snake_hitPoint devuelve FALSE con
+// los gusanos de ESTE momento: la unión, por gusano vivo, de la ventana de la
+// cabeza y de la caja de descarte de los eslabones (la misma, aunque vaya con
+// retraso, que mira Snake_hitPoint). Vacía si no hay gusanos. Matar un gusano
+// sólo la encoge; si alguno se moviera, habría que pedirla otra vez.
+void Snake_pointBox(CollBox *b);
+
+// Igual, pero sólo las cabezas (lo que mira Snake_hitHead): la unión de cada
+// cabeza viva con la ventana de Coll_circleBox. Vacía si no hay gusanos.
+void Snake_headBox(CollBox *b);
 
 // Posición de la última cabeza muerta: checkMorte() llama a generaPaquete()
 // desde la instancia que muere, así que el paquete sale de ahí.

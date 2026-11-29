@@ -3,6 +3,7 @@
 #include "resources.h"
 #include "vramspr.h"
 #include "bg_ruins.h"
+#include "beam.h"
 
 #ifndef PORT_NO_BG
 #define PORT_NO_BG 0
@@ -23,20 +24,29 @@ typedef struct
 // una escala de grises de 8 tonos (índices 1-8: 0x000 .. 0xEEE); ésta deja
 // los mismos 8 tonos en el mismo orden, todos distintos, pasados a verde y
 // con el más claro en 0x282 en vez de 0xEEE. Formato del VDP: 0x0BGR.
+//
+// El índice 5 es el blanco de los rayos de MonsterLite (inc/beam.h,
+// 2026-11-27): los píxeles del fondo que eran del 5 están en el 9
+// (tools/bg_freeidx.py), con el mismo color.
 static const u16 bgRuinsGreen[16] =
 {
     0x0E0E,                                     // 0: transparente, no se usa
     0x0000, 0x0020, 0x0040, 0x0042,             // 1-4
-    0x0060, 0x0062, 0x0262, 0x0282,             // 5-8
-    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000
+    BEAM_RAY_WHITE, 0x0062, 0x0262, 0x0282,     // 5 (rayos), 6-8
+    0x0060,                                     // 9: el 5 del fondo
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000,     // 10-14: libres
+    BG_HOLO_COLOR                               // 15: la holo inerte (inc/bg.h)
 };
+_Static_assert(BG_HOLO_IDX == 15, "bgRuinsGreen pone el azul de la holo en el 15");
 
 static const BgDef bgDefs[BG_COUNT] =
 {
     { &bgRuinsTiles,       bgRuinsGreen,           bg_ruins_map       },
 };
 
-static const u16 blackPal[16];
+// El negro del cambio de fondo, menos el blanco de los rayos y el azul de la
+// holo inerte (que no son del fondo y no tienen por qué apagarse).
+static const u16 blackPal[16] = { [BEAM_RAY_IDX] = BEAM_RAY_WHITE, [BG_HOLO_IDX] = BG_HOLO_COLOR };
 
 static u16  bgBase;
 static bool bgReady;

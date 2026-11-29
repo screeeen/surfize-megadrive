@@ -3,6 +3,7 @@
 
 #include <genesis.h>
 #include "arena.h"
+#include "collision.h"
 
 // ===========================================================================
 // Araña (oSpider)
@@ -66,6 +67,14 @@ bool Enemy_damageNoKill(s16 x, s16 y, s16 w, s16 h, s16 dmg);
 // frame, el solape de caja contra caja era de lo más caro del juego: así el
 // rechazo en X es una sola comparación sin signo.
 bool Enemy_hitPoint(s16 x, s16 y, s16 dmg, bool *killed);
+
+// Caja (bordes incluidos) fuera de la cual Enemy_hitPoint no puede dar en
+// nada con las arañas de ESTE momento: la de los centros vivos, crecida con
+// la ventana de Coll_circleCircle. Vacía si no hay arañas. Las bajas sólo la
+// encogen, así que sirve para todo un barrido de la metralla aunque mueran
+// arañas por el camino; si una araña se moviera o naciera, habría que pedirla
+// otra vez.
+void Enemy_pointBox(CollBox *b);
 
 // La bola CIRCULAR (esfera de 4 px) contra las arañas: círculo de centro
 // (cx, cy) con r2/reach de la suma de radios (ML_BALL_SPIDER_*). La araña

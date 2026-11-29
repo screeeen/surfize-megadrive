@@ -45,6 +45,7 @@ extern const SpriteDefinition digitSprite;
 extern const SpriteDefinition dotSprite;
 extern const SpriteDefinition trailSprite;
 extern const TileSet lineSegTiles;
+extern const SpriteDefinition holoRingSprite;
 extern const SpriteDefinition coinSprite;
 extern const TileSet bgRuinsTiles;
 extern const TileSet holeTiles;

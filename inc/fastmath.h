@@ -73,6 +73,21 @@ static FORCE_INLINE fix16 fcos(fix16 angle)
     return fsin(angle + FIX16(90));
 }
 
+// División y resto exactos de un u16 entre una constante, con un producto de
+// 16x16 (mulu.w, 38-70 ciclos) en vez de divu.w (~140): x / d es
+// ((x >> pre) * m) >> s para los 65 536 valores. Las ternas salen de
+// tools/udivconst.py, que las comprueba valor a valor; sólo valen para esos
+// divisores. Quien las usa comprueba con _Static_assert que su constante
+// sigue valiendo lo mismo.
+#define UDIV16(x, pre, m, s)    ((u16)((((u32)(u16)((u16)(x) >> (pre))) * (u16)(m)) >> (s)))
+
+static FORCE_INLINE u16 umod3(u16 x)   { return x - (UDIV16(x, 0, 43691, 17) * 3); }
+static FORCE_INLINE u16 umod5(u16 x)   { return x - (UDIV16(x, 0, 52429, 18) * 5); }
+static FORCE_INLINE u16 umod30(u16 x)  { return x - (UDIV16(x, 0, 34953, 20) * 30); }
+static FORCE_INLINE u16 umod230(u16 x) { return x - (UDIV16(x, 1, 36473, 22) * 230); }
+static FORCE_INLINE u16 umod360(u16 x) { return x - (UDIV16(x, 0, 11651, 22) * 360); }
+static FORCE_INLINE u16 umod922(u16 x) { return x - (UDIV16(x, 1, 18197, 23) * 922); }
+
 // Rumbo de (x1,y1) a (x2,y2) en grados fix16 [0,360), con Y hacia abajo:
 // misma convención que F16_getAngle de SGDK (0 = derecha, 90 = abajo).
 fix16 Fast_angle(fix16 x1, fix16 y1, fix16 x2, fix16 y2);

@@ -40,17 +40,40 @@
 // la línea azul son puntos espaciados, no un trazo continuo.
 // ===========================================================================
 
-// 3. LOS RAYOS DE MONSTERLITE (bloque 7)
+// 3. LOS RAYOS DE MONSTERLITE (bloque 7; dibujo nuevo el 2026-11-27)
 //
 // RayoScr: un LineRenderer de 9 vértices de la nave al objetivo, los siete
-// intermedios con ruido de +-8 px y color al azar cada frame. Aquí un punto
-// en los vértices 2, 4 y 6.
+// intermedios con ruido de +-8 px y color al azar cada frame. Aquí los 8
+// trozos, cada uno con 0 a 3 tramos de puntos de las líneas a las holo
+// (tools/ml_rayseg.py), en las entradas de la tabla del VDP que deja libres
+// el juego (Beam_raysFlush). Hasta el 2026-11-27 eran 3 puntos sueltos de
+// 2x2 por rayo, en la cola del pool, y no se distinguían en pantalla.
 //
-// Con las 10 holo de MonsterLite y un rayo por enemigo (hasta 11), los puntos
-// no caben si se ponen tantos como antes (6 por línea): 60 + 66 de 80 sprites
-// de hardware. Los rayos se dejan en 3 por rayo (33). Ver el presupuesto en
-// docs/PORT_AUDIT_GML.md, bloque 7.
-#define BEAM_RAY_DOTS   3       // puntos por rayo
+// Cuántos rayos se ven a la vez como mucho. Es un tope de CPU, no de
+// MonsterLite (que los enseña todos): cada frame se rehace un solo rayo, ~13
+// líneas de 490 ciclos (src/beam_ray_a.s), y se enseñan los últimos
+// BEAM_RAYS_SHOWN rehechos, así que con más rayos se turnan y cada uno va
+// como mucho BEAM_RAYS_SHOWN - 1 frames tarde. Con la arena llena el tope lo
+// pone antes la tabla del VDP: el juego deja ~16 entradas libres, unos 2
+// rayos. Ver la auditoría, "Los rayos se ven".
+#define BEAM_RAYS_SHOWN     3
+
+// Los colores de los rayos (decisión del usuario del 2026-11-27): cada rayo,
+// al nacer, uno de tres al azar: verde, blanco, o azul/plata (que sigue
+// cambiando entre los dos cada vez que se rehace, como antes). Los tramos de
+// lineseg.png son todos del índice BEAM_RAY_IDX, así que cada color es ese
+// índice en una línea de paleta distinta, sin tiles nuevos:
+//   PAL1: el azul de los sprites (spritePalette[5]), compartido;
+//   PAL0: la plata, spritePalette[11] (src/beam.c);
+//   PAL2: el verde; los agujeros le dejan el índice (src/hole.c pasa el
+//         reborde rojo oscuro del 5 al 6);
+//   PAL3: el blanco; el fondo le deja el índice (tools/bg_freeidx.py pasa
+//         sus píxeles del 5 al 9, y src/bg.c lo pone en sus paletas).
+// Verde: (70, 255, 0), el color de vértice del prefab Rayo de MonsterLite,
+// a 3 bits por canal (70 >> 5 = 2, 255 >> 5 = 7): 0x0BGR = 0x00E4.
+#define BEAM_RAY_IDX        5
+#define BEAM_RAY_GREEN      0x00E4
+#define BEAM_RAY_WHITE      0x0EEE
 
 // Las líneas a las holo (decisión del usuario del 2026-11-21): el grosor de
 // la estela y puntos muy juntos. Tramos de varios puntos de 2x2 a ~3 px, ya
@@ -72,7 +95,16 @@ void Beam_init(void);
 // Sólo los rayos de MonsterLite, que siguen con el tiempo parado.
 void Beam_updateRays(fix16 px, fix16 py);
 
-// Los puntos de líneas y rayos: se reparten los últimos (ver src/beam.c).
+// Los rayos acaban de nacer: en este frame no se rehace ninguno (los nuevos
+// se ven desde el siguiente en que corra el juego; si ya había rayos, siguen
+// los de antes). En MonsterLite el Thread.Sleep(100) del
+// toque va ANTES de crearlos (S/playerMovement.cs:213-215), así que la
+// pantalla que se queda congelada es la de antes, sin rayos; aquí la
+// congelación (hitstop, 5 frames) enseñaba ya los rayos. De paso el frame del
+// toque, que es el más cargado (sonido, logro, rayos nuevos), no los dibuja.
+void Beam_raysDefer(void);
+
+// Los tiles de los tramos de las líneas y los rayos (ver src/beam.c).
 void Beam_initDots(void);
 
 // Una vez por frame, dentro de la partida.
@@ -87,6 +119,24 @@ void Beam_clear(void);
 // *satLen cuántas entradas de vdpSpriteCache hay que subir por DMA.
 u16 Beam_linesFlush(u16 nGame, u16 *satLen);
 
+// Los rayos, montados en las entradas nGame en adelante de vdpSpriteCache (las
+// primeras que deja libres el juego), y delante de ellos el haz de LASER y
+// MOIRE si se ve (Beam_laserDraw). Lo llama Spr_flush antes que
+// Beam_linesFlush, que recibe nGame más lo que devuelve esto: los rayos van
+// detrás del juego y delante de las líneas, y les quitan sitio a ellas, nunca
+// al juego. Devuelve cuántas entradas; vienen enlazadas entre sí, y el enlace
+// de la última lo pone Spr_flush.
+u16 Beam_raysFlush(u16 nGame);
+
+// El haz de LASER y MOIRE (ver src/beam.c, "4."): una línea recta de
+// (x0, y0) a (x1, y1), en píxeles del campo y sin la sacudida, que se ve
+// hasta Beam_laserOff (o Beam_clear). Va en la tabla del VDP con los rayos
+// (Beam_raysFlush), delante de ellos.
+void Beam_laserDraw(s16 x0, s16 y0, s16 x1, s16 y1);
+// El mismo haz, entero, desplazado para que empiece en (x0, y0): el del
+// MOIRE sigue a la nave sin rehacerse (ver drawBeam, src/projectile.c).
+void Beam_laserMoveTo(s16 x0, s16 y0);
+void Beam_laserOff(void);
 // La tabla de este frame no ha llegado a la cola de DMA (llena).
 void Beam_linesDmaLost(void);
 

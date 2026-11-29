@@ -34,6 +34,7 @@ FRAMES = 6
 SRC = 32            # lado de un frame de coinAnimation.png
 SIZE = 13           # 12,8 px redondeado
 CELL = 16
+COIN_LAST = 14      # último índice de PAL1 que puede usar (el 15 es de la holo)
 TINT = np.array([0.9372549, 0.7882353, 0.3019608])   # m_Color de Coin.prefab
 
 
@@ -67,8 +68,10 @@ def main():
             for x in range(SIZE):
                 if frame[y, x, 3] < 0.5:
                     continue
-                # El color más cercano, sin el 0 (transparente).
-                d = ((pal[1:16] - frame[y, x, :3] * TINT) ** 2).sum(axis=1)
+                # El color más cercano, sin el 0 (transparente) ni el 15, que
+                # desde el 2026-11-27 es el azul de la nave holo (opción B1,
+                # tools/gm2md.py). Lo que iba al 15 (oliva 0x0022) va al 8.
+                d = ((pal[1:COIN_LAST + 1] - frame[y, x, :3] * TINT) ** 2).sum(axis=1)
                 sheet[off + y, f * CELL + off + x] = 1 + int(d.argmin())
 
     write_png(OUT, sheet, plte)

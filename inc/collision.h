@@ -70,6 +70,51 @@ static FORCE_INLINE bool Coll_circleCircle(s16 dx, s16 dy, s16 r2, s16 reach)
     return ((dx * dx) + (dy * dy)) <= r2;
 }
 
+// Ventana por eje de Coll_circleCircle: el descarte sin signo de arriba deja
+// pasar |d| <= reach - 1. Lo usan las cajas de descarte de abajo, que tienen
+// que dejar pasar exactamente lo mismo (o más), nunca menos.
+#define COLL_CIRCLE_WINDOW(reach)   ((reach) - 1)
+
+// Caja de descarte para muchas preguntas de punto en un mismo frame (la
+// metralla, ver src/debris.c): bordes INCLUIDOS. Un punto fuera de la caja no
+// puede tocar nada de lo que la caja envuelve; dentro, hay que preguntar de
+// verdad. Vacía cuando x0 > x1 (no hay nada vivo).
+typedef struct
+{
+    s16 x0, y0, x1, y1;
+} CollBox;
+
+static FORCE_INLINE void Coll_boxClear(CollBox *b)
+{
+    b->x0 = 0x7FFF;
+    b->y0 = 0x7FFF;
+    b->x1 = -0x8000;
+    b->y1 = -0x8000;
+}
+
+// Amplía la caja con [x0, x1] x [y0, y1], bordes incluidos.
+static FORCE_INLINE void Coll_boxAdd(CollBox *b, s16 x0, s16 y0, s16 x1, s16 y1)
+{
+    if (x0 < b->x0) b->x0 = x0;
+    if (y0 < b->y0) b->y0 = y0;
+    if (x1 > b->x1) b->x1 = x1;
+    if (y1 > b->y1) b->y1 = y1;
+}
+
+static FORCE_INLINE bool Coll_boxHasPoint(const CollBox *b, s16 x, s16 y)
+{
+    return (x >= b->x0) && (x <= b->x1) && (y >= b->y0) && (y <= b->y1);
+}
+
+// ¿Toca la caja la región [x, x + w) x [y, y + h)? Para descartar
+// Coll_circleBox, que sólo deja pasar un círculo cuyo centro quede a
+// reach - 1 o menos de algún píxel de la región: con la caja de los centros
+// crecida en esa ventana, una región que no la toca no puede tocar a nadie.
+static FORCE_INLINE bool Coll_boxTouchesRect(const CollBox *b, s16 x, s16 y, s16 w, s16 h)
+{
+    return (x <= b->x1) && ((x + w - 1) >= b->x0) && (y <= b->y1) && ((y + h - 1) >= b->y0);
+}
+
 // Rayo de MonsterLite (Physics.Raycast de S/RaycastScr.cs) contra un
 // círculo: el rayo sale del origen con dirección (c, s), en fix16 (64 =
 // 1,0), y el círculo tiene su centro en (dx, dy) píxeles RESPECTO DEL ORIGEN

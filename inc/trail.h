@@ -20,10 +20,10 @@
 // punto de 2x2, en azul, es el de las líneas a las holo (tools/ml_lineseg.py).
 // ===========================================================================
 
-// Sube los dos puntos de trail.png (2 tiles) y reparte los sprites. Va justo antes de los
-// puntos de las líneas y los rayos (Beam_initDots), que tienen que ser lo
-// último del pool (son su cola, inc/spr.h): por debajo de casi todo y de lo
-// primero que cae si una línea de pantalla se llena.
+// Sube los dos puntos de trail.png (2 tiles) y reparte los sprites: los
+// últimos del pool, por debajo de casi todo y de lo primero que cae si una
+// línea de pantalla se llena (las líneas a las holo y los rayos van aún más
+// atrás, fuera del pool: ver Beam_raysFlush).
 void Trail_init(void);
 
 // Sin estela (nueva partida, muerte).

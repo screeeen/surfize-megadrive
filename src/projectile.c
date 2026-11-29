@@ -17,6 +17,8 @@
 #include "weapon.h"
 #include "powerup.h"
 #include "hole.h"
+#include "bg.h"
+#include "beam.h"
 
 typedef struct
 {
@@ -62,23 +64,26 @@ static u16 projTile[PROJ_SPR_FRAMES];
 // - El haz que se ve (Laser.prefab, un LineRenderer de 20 u el del LASER y
 //   de 24 u el del MOIRE, que es más que la pantalla) durante 2 f o 7 f. El
 //   del LASER se queda donde se disparó; el del MOIRE es hijo de la nave y
-//   la sigue. El VDP no dibuja líneas: son puntos cada LASER_DASH_STEP
-//   píxeles hasta el borde de la pantalla, con el punto amarillo del GML (el
-//   de las descargas del rayo, dot.png; la decisión 3 manda que el arte sea
-//   del GML), que es el color del LineRenderer de MonsterLite (blanco a
-//   amarillo). El segmento de láser del GML se probó y a esta escala (1x6 px)
-//   no se veía.
+//   la sigue. El VDP no dibuja líneas: es una línea recta de tramos de
+//   puntos de la nave al borde de la pantalla, en blanco, la de los rayos
+//   (Beam_laserDraw, src/beam.c). Hasta el 2026-11-27 eran 16 puntos
+//   amarillos de 3x3 (dot.png del GML) cada 20 px, y no se veía (auditoría
+//   del LASER); antes, el segmento de láser del GML a esta escala (1x6 px),
+//   que tampoco.
 // ---------------------------------------------------------------------------
-#define LASER_DASHES     16
-#define LASER_DASH_STEP  20
+// El borde de la pantalla se busca a pasos de BEAM_EDGE_STEP píxeles: el haz
+// acaba como mucho a ese paso del borde. BEAM_EDGE_STEPS pasos cubren la
+// diagonal del campo (400 px), la línea de 20 u del LASER.
+#define BEAM_EDGE_STEP   8
+#define BEAM_EDGE_STEPS  ((400 / BEAM_EDGE_STEP) + 1)
 
 static u16    rayLife;          // frames que le quedan al rayo de impacto
 static u16    beamLife;         // frames que le quedan al haz visible
 static bool   beamFollows;      // MOIRE: el haz va con la nave
+static bool   beamShown;        // Beam_laserDraw puesto
 static fix16  beamX, beamY, beamAng;
-static MDSpr *dash[LASER_DASHES];
-static u16    dashTile[DOT_COLORS];
-#define DASH_COLOR 2        // dot.png: azul, plata, amarillo
+static s16    beamDrawnX, beamDrawnY;
+static fix16  beamDrawnAng;
 
 // oOption usa sprExplosion (32x32, origen centrado) y oTri el arte de la nave.
 #define OPTION_BOX_OX   GML_LEN(0 - 16)
@@ -156,6 +161,17 @@ static void place(u16 i)
                     F2I(projs[i].y) + projSprOffY[a] - (PROJ_CELL / 2));
 }
 
+// Cota de las ranuras ocupadas: de projTop en adelante, todas están libres,
+// así que los recorridos se paran ahí. Medido (docs/PORT_AUDIT_GML.md,
+// "Proyectiles con holo"): cada ranura vacía costaba ~90 ciclos en el bucle
+// de Proj_update, y de las 56 había 3-12 ocupadas. Sólo la sube spawn (el
+// único sitio que ocupa una ranura) y Proj_update la baja al acabar,
+// quitando las vacías del final. Lo que se libera en otro sitio la deja
+// alta, que sigue siendo una cota. Los bucles la leen en cada vuelta: una
+// bala que nace en mitad del recorrido (la holo dispara desde dentro) por
+// encima de la cota también se procesa en ese mismo frame, como antes.
+static u16 projTop;
+
 static s16 freeSlot(void)
 {
     u16 i;
@@ -173,6 +189,7 @@ static s16 spawn(u8 type, fix16 x, fix16 y, fix16 angle, fix16 speed, u16 life)
     if (i < 0) return -1;
 
     projs[i].type = type;
+    if (projTop <= (u16)i) projTop = (u16)i + 1;
     projs[i].x = x;
     projs[i].y = y;
     projs[i].dx = (speed != 0) ? fmul(fcos(angle), speed) : 0;
@@ -188,6 +205,11 @@ static s16 spawn(u8 type, fix16 x, fix16 y, fix16 angle, fix16 speed, u16 life)
                          ? 0 : Entity_angleFrame8(angle));
     if (type == PROJ_TRI) { triTimer[i] = ML_HOLO_FIRST_F; holoN++; holoStamp++; }
 
+    // Sólo dibujo (2026-11-27): la holo nace inerte y va en la línea del
+    // fondo, donde su azul (índice BG_HOLO_IDX) es azul claro; todo lo demás,
+    // en PAL1. Se pone en cada disparo para que una ranura que fue holo no
+    // deje la línea puesta al siguiente.
+    sprPal(projs[i].sprite, (type == PROJ_TRI) ? BG_PAL : PAL1);
     sprAnim(projs[i].sprite, projs[i].anim);
     sprTile(projs[i].sprite, projTile[projs[i].anim]);
     place(i);
@@ -208,11 +230,10 @@ static s16 spawn(u8 type, fix16 x, fix16 y, fix16 angle, fix16 speed, u16 life)
     return i;
 }
 
-static void hideDashes(void)
+static void hideBeam(void)
 {
-    u16 d;
-
-    for (d = 0; d < LASER_DASHES; d++) sprHide(dash[d]);
+    beamShown = FALSE;
+    Beam_laserOff();
 }
 
 void Proj_initAll(void)
@@ -227,18 +248,13 @@ void Proj_initAll(void)
         projs[i].sprite = VSpr_add(&projectiles, PAL1, projTile[0]);
     }
 
-    VSpr_load(&dotSprite, dashTile, 1);
-    for (i = 0; i < LASER_DASHES; i++)
-    {
-        dash[i] = VSpr_add(&dotSprite, PAL1, dashTile[DASH_COLOR]);
-        sprAnim(dash[i], DASH_COLOR);
-    }
-
     rayLife = 0;
     beamLife = 0;
+    beamShown = FALSE;
     pivotAlive = FALSE;
     holoN = 0;
     holoStamp++;
+    projTop = 0;
 }
 
 void Proj_setPlayer(fix16 px, fix16 py, fix16 angle, u16 pad, bool hasTarget, fix16 tx, fix16 ty)
@@ -294,6 +310,7 @@ bool Proj_spawnHolo(fix16 x, fix16 y, bool active)
     if (i < 0) return FALSE;
 
     projs[i].released = active ? 1 : 0;
+    if (active) sprPal(projs[i].sprite, PAL1);
     return TRUE;
 }
 
@@ -305,7 +322,7 @@ bool Proj_anyHolo(fix16 *x, fix16 *y)
 
     // FindGameObjectWithTag("NaveProxy") devuelve una cualquiera, activa o
     // no (las dos llevan el tag). Aquí, la de la ranura más baja.
-    for (i = 0; i < MAX_PROJECTILES; i++)
+    for (i = 0; i < projTop; i++)
     {
         if (projs[i].type != PROJ_TRI) continue;
 
@@ -325,7 +342,7 @@ void Proj_holoContact(void)
 
     // collideAndDie, en todas las holo, activas o no (ver updateHolo): la
     // misma prueba, pero cada frame y sin nada más.
-    for (i = 0; i < MAX_PROJECTILES; i++)
+    for (i = 0; i < projTop; i++)
     {
         s16 hx, hy;
 
@@ -350,7 +367,7 @@ bool Proj_holoTouch(s16 px, s16 py)
 
     if (holoN == 0) return FALSE;
 
-    for (i = 0; i < MAX_PROJECTILES; i++)
+    for (i = 0; i < projTop; i++)
     {
         s16 dx, dy;
 
@@ -367,6 +384,10 @@ bool Proj_holoTouch(s16 px, s16 py)
         projs[i].released = 1;
         holoStamp++;
         any = TRUE;
+        // Sólo dibujo (2026-11-27): el aro de recogida (inc/effect.h) y su
+        // color de siempre, en PAL1 (inerte iba en la del fondo, inc/bg.h).
+        Effect_holoRing(projs[i].x, projs[i].y);
+        sprPal(projs[i].sprite, PAL1);
     }
 
     return any;
@@ -379,7 +400,7 @@ void Proj_tickFrozen(void)
     if (holoN == 0) return;
     holoTick++;
 
-    for (i = 0; i < MAX_PROJECTILES; i++)
+    for (i = 0; i < projTop; i++)
     {
         if ((projs[i].type != PROJ_TRI) || projs[i].released) continue;
 
@@ -483,7 +504,7 @@ u16 Proj_triPositions(fix16 *xs, fix16 *ys, u16 max)
 
     if (holoN == 0) return 0;
 
-    for (i = 0; (i < MAX_PROJECTILES) && (n < max); i++)
+    for (i = 0; (i < projTop) && (n < max); i++)
     {
         if ((projs[i].type != PROJ_TRI) || !projs[i].released) continue;
 
@@ -531,7 +552,7 @@ bool Proj_paraAlive(void)
 {
     u16 i;
 
-    for (i = 0; i < MAX_PROJECTILES; i++)
+    for (i = 0; i < projTop; i++)
         if (projs[i].type == PROJ_PARA) return TRUE;
 
     return FALSE;
@@ -608,8 +629,10 @@ bool Proj_fireWeapon(u8 weaponIndex, fix16 x, fix16 y, fix16 angle)
             }
             return TRUE;
 
-        case WPN_PARA:      // sólo uno a la vez
+        case WPN_PARA:      // en el GML, sólo uno a la vez (PARA_GML)
+#if PARA_GML
             if (Proj_paraAlive()) return FALSE;
+#endif
             spawn(PROJ_PARA, x, y, angle, BULLET_SPEED_PARA, PARA_LIFE);
             return TRUE;
 
@@ -618,35 +641,89 @@ bool Proj_fireWeapon(u8 weaponIndex, fix16 x, fix16 y, fix16 angle)
     }
 }
 
-// El haz visible de LASER y MOIRE: trazos a lo largo del rumbo hasta el
-// borde de la pantalla.
+// El haz visible de LASER y MOIRE: una línea a lo largo del rumbo, de la
+// nave al borde de la pantalla. Se ve en los frames en que beamLife entra
+// mayor que cero, como antes los puntos.
+//
+// Rehacerlo cuesta (Beam_rayDraw, ~24 tramos), y el del MOIRE se ve siempre
+// mientras dispara y sigue a la nave: rehecho en cada frame en que la nave se
+// movía o giraba, el arnés de estrés con MOIRE perdía 18 vueltas de 600
+// (456 -> 438, medido: 245 rehechos en 600 frames, casi todos porque el
+// rumbo cambia de grado al seguir al objetivo). Así que se rehace si no
+// había haz o si la nave se ha ido más de BEAM_SLIDE_MAX px de donde se
+// dibujó; si sólo ha cambiado el rumbo (la tabla de senos es de 1 grado: con
+// el mismo grado la línea es la misma), como mucho uno de cada
+// BEAM_HOLD_F + 1 frames. Si no, se desplaza entero con la nave
+// (Beam_laserMoveTo, gratis: va en la copia a la tabla del VDP). Desplazado,
+// el final queda hasta BEAM_SLIDE_MAX px dentro o fuera del borde; con el
+// rumbo viejo, BEAM_HOLD_F frames de retraso (unos grados a lo sumo).
+#define BEAM_SLIDE_MAX   8
+#define BEAM_HOLD_F      2
+
+static u8 beamHold;             // frames que aún vale el rumbo dibujado
+
 static void drawBeam(void)
 {
-    u16 d = 0;
-
-    if (beamLife > 0)
+    if (beamLife == 0)
     {
-        const fix16 stepX = fmul(fcos(beamAng), FIX16(LASER_DASH_STEP));
-        const fix16 stepY = fmul(fsin(beamAng), FIX16(LASER_DASH_STEP));
-        fix16 x = beamX + (stepX >> 1);
-        fix16 y = beamY + (stepY >> 1);
-
-        beamLife--;
-
-        for (; d < LASER_DASHES; d++)
-        {
-            const s16 ix = F2I(x);
-            const s16 iy = F2I(y);
-
-            if ((ix < 0) || (ix >= PLAYFIELD_W) || (iy < 0) || (iy >= PLAYFIELD_H)) break;
-
-            sprPos(dash[d], ix - (DOT_CELL / 2), iy - (DOT_CELL / 2));
-            x += stepX;
-            y += stepY;
-        }
+        if (beamShown) hideBeam();
+        return;
     }
 
-    for (; d < LASER_DASHES; d++) sprHide(dash[d]);
+    beamLife--;
+
+    {
+        const s16 ox = F2I(beamX);
+        const s16 oy = F2I(beamY);
+
+        if (beamShown &&
+            (beamHold || ((beamAng >> FIX16_FRAC_BITS) == (beamDrawnAng >> FIX16_FRAC_BITS))) &&
+            (abs(ox - beamDrawnX) <= BEAM_SLIDE_MAX) && (abs(oy - beamDrawnY) <= BEAM_SLIDE_MAX))
+        {
+            if (beamHold) beamHold--;
+            Beam_laserMoveTo(ox, oy);
+            return;
+        }
+
+        beamHold = BEAM_HOLD_F;
+        beamDrawnX = ox;
+        beamDrawnY = oy;
+        beamDrawnAng = beamAng;
+
+        {
+            const fix16 stepX = fmul(fcos(beamAng), FIX16(BEAM_EDGE_STEP));
+            const fix16 stepY = fmul(fsin(beamAng), FIX16(BEAM_EDGE_STEP));
+            fix16 x = beamX, y = beamY;
+            s16 ex = ox, ey = oy;
+            u16 k;
+
+            // Desde fuera del campo (la nave en su margen de 15 px) no hay
+            // nada que dibujar: el haz entero cae fuera.
+            if ((ox < 0) || (ox >= PLAYFIELD_W) || (oy < 0) || (oy >= PLAYFIELD_H))
+            {
+                hideBeam();
+                return;
+            }
+
+            for (k = 0; k < BEAM_EDGE_STEPS; k++)
+            {
+                const s16 nx = F2I(x + stepX);
+                const s16 ny = F2I(y + stepY);
+
+                if ((nx < 0) || (nx >= PLAYFIELD_W) || (ny < 0) || (ny >= PLAYFIELD_H)) break;
+
+                x += stepX;
+                y += stepY;
+                ex = nx;
+                ey = ny;
+            }
+
+            if (k == 0) { hideBeam(); return; }
+
+            Beam_laserDraw(ox, oy, ex, ey);
+            beamShown = TRUE;
+        }
+    }
 }
 
 // Un frame del rayo de impacto: el primer collider de la línea. Devuelve 1 si
@@ -676,7 +753,7 @@ static u16 castRay(u16 *snakeKills)
     d = Pow_rayFirst(ox, oy, c, sn);
     if ((d >= 0) && ((best < 0) || (d < best))) { best = d; kind = 0; }
 
-    for (i = 0; i < MAX_PROJECTILES; i++)
+    for (i = 0; i < projTop; i++)
     {
         if (projs[i].type == PROJ_THIN)
             d = Coll_rayCircle(F2I(projs[i].x) - ox, F2I(projs[i].y) - oy, c, sn,
@@ -722,6 +799,13 @@ static u16 castRay(u16 *snakeKills)
 // Bala o bola de MonsterLite contra los enemigos (bulletThinSrc,
 // bulletScript y circularScr, OnTriggerEnter). Devuelve 1 si ha matado.
 // *gone a TRUE si la bala se destruye.
+// Cajas de descarte de hitML (inc/collision.h, CollBox), pedidas una vez al
+// empezar el recorrido de Proj_update: arañas y cabezas no se mueven durante
+// él y las bajas sólo encogen lo que envuelven. Una bala cuya caja no toca la
+// del grupo no puede darle a nadie de él, y Enemy_hit / Snake_hitHead
+// devolverían FALSE sin tocar nada.
+static CollBox hitSpiderBox, hitHeadBox;
+
 static u16 hitML(u16 i, s16 bx, s16 by, u16 *snakeKills, bool *gone)
 {
     Projectile *p = &projs[i];
@@ -739,7 +823,8 @@ static u16 hitML(u16 i, s16 bx, s16 by, u16 *snakeKills, bool *gone)
     // La araña muere de cualquier impacto (su hp no se mira) y la bala se
     // destruye.
     if (circ) hit = Enemy_hitCircle(cx, cy, ML_BALL_SPIDER_R2, ML_BALL_SPIDER_REACH, &killed);
-    else      hit = Enemy_hit(bx, by, w, w, DMG_TO_SPIDER, &killed);
+    else      hit = Coll_boxTouchesRect(&hitSpiderBox, bx, by, w, w) &&
+                    Enemy_hit(bx, by, w, w, DMG_TO_SPIDER, &killed);
 
     if (hit)
     {
@@ -769,7 +854,8 @@ static u16 hitML(u16 i, s16 bx, s16 by, u16 *snakeKills, bool *gone)
     // Los eslabones no les afectan.
     if (circ) hit = Snake_hitHeadCircle(cx, cy, ML_BALL_SNAKE_R2, ML_BALL_SNAKE_REACH,
                                         ML_DMG_FAT, &p->ignore, &killed);
-    else      hit = Snake_hitHead(bx, by, w, w, thin ? ML_DMG_THIN : ML_DMG_FAT, &p->ignore, &killed);
+    else      hit = Coll_boxTouchesRect(&hitHeadBox, bx, by, w, w) &&
+                    Snake_hitHead(bx, by, w, w, thin ? ML_DMG_THIN : ML_DMG_FAT, &p->ignore, &killed);
 
     if (hit)
     {
@@ -917,7 +1003,10 @@ u16 Proj_update(u16 *snakeKills)
         }
     }
 
-    for (i = 0; i < MAX_PROJECTILES; i++)
+    Enemy_pointBox(&hitSpiderBox);
+    Snake_headBox(&hitHeadBox);
+
+    for (i = 0; i < projTop; i++)
     {
         s16 px, py, bx, by;
         bool killed, body;
@@ -1113,6 +1202,9 @@ u16 Proj_update(u16 *snakeKills)
     // no volvían a salir en toda la partida.
     if (pivotAlive && (optionsAlive == 0)) pivotAlive = FALSE;
 
+    // La cota baja hasta la última ranura ocupada.
+    while ((projTop > 0) && (projs[projTop - 1].type == PROJ_NONE)) projTop--;
+
     return kills;
 }
 
@@ -1141,7 +1233,7 @@ void Proj_clearKeepTris(void)
     rayLife = 0;
     beamLife = 0;
     beamFollows = FALSE;
-    hideDashes();
+    hideBeam();
 }
 
 void Proj_clearAll(void)
@@ -1149,9 +1241,10 @@ void Proj_clearAll(void)
     u16 i;
 
     for (i = 0; i < MAX_PROJECTILES; i++) hide(i);
+    projTop = 0;
 
     rayLife = 0;
     beamLife = 0;
     beamFollows = FALSE;
-    hideDashes();
+    hideBeam();
 }

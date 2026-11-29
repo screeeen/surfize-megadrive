@@ -3,6 +3,7 @@
 #include "resources.h"
 #include "gm_art.h"
 #include "vramspr.h"
+#include "beam.h"
 
 // Índice del primer tile de cada variante, repartido al cargarla (ver
 // vramspr.h): HOLE_LOADED tiles cada una, ver "Sólo las celdas con dibujo".
@@ -36,8 +37,8 @@ static u8  holeTimer[HOLE_COUNT];
 // desde el bloque 8 al port tampoco (la IA del GML saltaba al 0 y vagaba
 // hacia los del medio).
 // ---------------------------------------------------------------------------
-static const s16 holeX[HOLE_COUNT] = { GML_POS(558), GML_POS(820), GML_POS(558), GML_POS(832), GML_POS(1088), GML_POS(1094) };
-static const s16 holeY[HOLE_COUNT] = { GML_POS(754), GML_POS(272), GML_POS(446), GML_POS(888), GML_POS(424),  GML_POS(736)  };
+const s16 Hole_posX[HOLE_COUNT] = { GML_POS(558), GML_POS(820), GML_POS(558), GML_POS(832), GML_POS(1088), GML_POS(1094) };
+const s16 Hole_posY[HOLE_COUNT] = { GML_POS(754), GML_POS(272), GML_POS(446), GML_POS(888), GML_POS(424),  GML_POS(736)  };
 
 // Dónde se pinta cada bloque, en celdas del plano: el plano A sólo se mueve
 // de 8 en 8 píxeles, así que el dibujo cae en la celda más cercana (hasta
@@ -93,12 +94,16 @@ static bool tileUsed(const TileSet *ts, u16 t)
 // píxeles). Cambiar esos colores teñiría también el resto. Así que al
 // cargarlos esos píxeles pasan a los índices 14 y 15, que no usaba nadie
 // (gm2md.py los deja a 0x0000), y ahí van los verdes. El reborde rojo
-// (índices 4 y 5) no se toca.
+// (índices 4 y 5) no cambia de color; desde el 2026-11-27 el 5 se dibuja con
+// el índice 6 (HOLE_IDX_RED2), para dejarle el 5 al verde de los rayos.
 // ---------------------------------------------------------------------------
 #define HOLE_IDX_FILL  14
 #define HOLE_IDX_RIM   15
 #define HOLE_COL_FILL  0x0020   // relleno: verde muy oscuro (antes negro)
 #define HOLE_COL_RIM   0x0042   // borde: verde oscuro (antes gris 0x222/0x444)
+// El reborde rojo oscuro (índice 5) pasa al 6, que no usa nadie en PAL2: el 5
+// es el verde de los rayos (BEAM_RAY_IDX, inc/beam.h; 2026-11-27).
+#define HOLE_IDX_RED2  6
 
 static u16 holePal[16];
 
@@ -130,8 +135,24 @@ static void greenTile(const u32 *src, u32 *dst)
     }
 }
 
-#if (HOLE_IDX_FILL != 14) || (HOLE_IDX_RIM != 15)
-#error "greenTile da los índices 14 y 15 a mano"
+// El reborde rojo oscuro, del índice 5 al 6 (HOLE_IDX_RED2), sobre un tile ya
+// en verde (greenTile no toca el 5). Sólo la variante roja lo tiene.
+static void redTile(u32 *t)
+{
+    u16 w;
+
+    for (w = 0; w < 8; w++)
+    {
+        const u32 v = t[w];
+        // 5 (0101): bits 0 y 2, sin el 1 ni el 3; 0101 ^ 0011 = 0110
+        const u32 is5 = v & ~(v >> 1) & (v >> 2) & ~(v >> 3) & 0x11111111;
+
+        t[w] = v ^ ((is5 << 1) | is5);
+    }
+}
+
+#if (HOLE_IDX_FILL != 14) || (HOLE_IDX_RIM != 15) || (HOLE_IDX_RED2 != 6) || (BEAM_RAY_IDX != 5)
+#error "greenTile da los índices 14, 15 y 6 a mano"
 #endif
 
 // Las celdas con dibujo, ya en verde, de las dos variantes (0 normal, 1
@@ -166,6 +187,7 @@ static void loadCells(const TileSet *ts, u16 v)
         if (holeCell[t] == HOLE_EMPTY) continue;
 
         greenTile(ts->tiles + (t * 8), holeGreen[v][holeCell[t]]);
+        if (v) redTile(holeGreen[v][holeCell[t]]);
         holeBlank[v][holeCell[t]] = !tileUsed(ts, t);
     }
 }
@@ -920,6 +942,8 @@ void Hole_initGraphics(void)
     memcpy(holePal, holePalette, sizeof(holePal));
     holePal[HOLE_IDX_FILL] = HOLE_COL_FILL;
     holePal[HOLE_IDX_RIM]  = HOLE_COL_RIM;
+    holePal[HOLE_IDX_RED2] = holePalette[BEAM_RAY_IDX];
+    holePal[BEAM_RAY_IDX]  = BEAM_RAY_GREEN;
     PAL_setPalette(PAL2, holePal, CPU);
 
     holeLoaded = 0;
@@ -1128,7 +1152,7 @@ s32 Hole_rayFirst(s16 ox, s16 oy, fix16 c, fix16 s)
 
     for (i = 0; i < HOLE_COUNT; i++)
     {
-        const s32 d = Coll_rayCircle(holeX[i] - ox, holeY[i] - oy, c, s,
+        const s32 d = Coll_rayCircle(Hole_posX[i] - ox, Hole_posY[i] - oy, c, s,
                                      ML_X10_TO_F16(ML_RAY_R_HOLE_X10));
 
         if ((d >= 0) && ((best < 0) || (d < best))) best = d;
@@ -1139,12 +1163,12 @@ s32 Hole_rayFirst(s16 ox, s16 oy, fix16 c, fix16 s)
 
 fix16 Hole_x(u16 i)
 {
-    return FIX16(holeX[i % HOLE_COUNT]);
+    return FIX16(Hole_posX[i % HOLE_COUNT]);
 }
 
 fix16 Hole_y(u16 i)
 {
-    return FIX16(holeY[i % HOLE_COUNT]);
+    return FIX16(Hole_posY[i % HOLE_COUNT]);
 }
 
 u16 Hole_snakeSpawn(void)

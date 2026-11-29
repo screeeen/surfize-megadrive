@@ -67,6 +67,22 @@ static s16    placedShakeX, placedShakeY;
 static const u8 animOf[4] = { GROUND_ANIM_PACK, GROUND_ANIM_BOOM,
                               GROUND_ANIM_REPLICA, GROUND_ANIM_RAYS };
 
+// Cotas de las ranuras vivas: de powTop (coinTop) en adelante, todas están
+// libres, así que los recorridos se paran ahí. spawn y spawnCoin cogen la
+// primera libre, con lo que lo vivo se queda abajo y la cola vacía es casi
+// todo el pool (medido: 3-11 paquetes de 30 y 2 monedas de 16). Sólo las
+// suben spawn/spawnCoin, y tickItems las baja cada frame al último vivo + 1.
+// Lo que muere en otro sitio (la recogida, el borrado) deja la cota alta,
+// que sigue siendo una cota: nunca se salta una ranura viva. No es el
+// "tramo con dueño" de la décima entrega: la cota vive dentro de este módulo
+// y nadie de fuera tiene que mantenerla.
+static u16 powTop, coinTop;
+
+// Los frames ya resueltos (inc/spr.h, SprLook): lo que place y placeCoin
+// calculaban con sprAnimFrame + sprTile en cada llamada.
+static SprLook groundLook[4][GROUND_FRAMES];
+static SprLook coinLook[ML_COIN_FRAMES];
+
 static void placeCoin(CoinItem *c)
 {
     const s16 x = F2I(c->x);
@@ -79,15 +95,13 @@ static void placeCoin(CoinItem *c)
     }
 
     sprPos(c->sprite, x + COIN_SPR_OFF, y + COIN_SPR_OFF);
-    sprAnimFrame(c->sprite, 0, c->frame);
-    sprTile(c->sprite, coinTile[c->frame]);
+    sprSetLook(c->sprite, &coinLook[c->frame]);   // sprAnimFrame(0, frame) + sprTile
 }
 
 static void place(Pickup *p)
 {
     sprPos(p->sprite, p->x + POW_SPR_OFF, p->y + POW_SPR_OFF);
-    sprAnimFrame(p->sprite, animOf[p->type], p->frame);
-    sprTile(p->sprite, groundTile[p->type][p->frame]);
+    sprSetLook(p->sprite, &groundLook[p->type][p->frame]);   // sprAnimFrame + sprTile
 }
 
 void Pow_initAll(void)
@@ -109,6 +123,22 @@ void Pow_initAll(void)
         coins[i].sprite = VSpr_add(&coinSprite, PAL1, coinTile[0]);
     }
 
+    // Los cuatro tipos, aunque la réplica (2) no aparezca nunca. Un frame que
+    // la hoja no tuviera se queda con el 0: no se usaría.
+    for (i = 0; i < 4 * GROUND_FRAMES; i++)
+    {
+        const u16 t = i / GROUND_FRAMES;
+        const u16 f = i % GROUND_FRAMES;
+        const u16 n = groundSprite.animations[animOf[t]]->numFrame;
+
+        sprLookInit(&groundLook[t][f], &groundSprite, animOf[t], (f < n) ? f : 0,
+                    groundTile[t][f]);
+    }
+    for (i = 0; i < ML_COIN_FRAMES; i++)
+        sprLookInit(&coinLook[i], &coinSprite, 0, i, coinTile[i]);
+
+    powTop = 0;
+    coinTop = 0;
     pulseTick = 0;
 }
 
@@ -117,15 +147,17 @@ void Pow_initAll(void)
 // igual y el paquete sube; la moneda que vuela no (va con deltaTime).
 static void tickItems(bool frozen)
 {
-    u16 i;
+    u16 i, top;
 
-    for (i = 0; i < MAX_POW_TOTAL; i++)
+    for (i = 0, top = 0; i < powTop; i++)
     {
         Pickup *p = &pows[i];
-        const u16 dec = p->lifted ? (1 + ML_ITEM_LIFT_DEC) : 1;
+        u16 dec;
 
-        if (!p->alive || (p->life == 0)) continue;
+        if (!p->alive) continue;
+        if (p->life == 0) { top = i + 1; continue; }
 
+        dec = p->lifted ? (1 + ML_ITEM_LIFT_DEC) : 1;
         if (p->life <= dec)
         {
             p->alive = FALSE;
@@ -133,6 +165,7 @@ static void tickItems(bool frozen)
             continue;
         }
         p->life -= dec;
+        top = i + 1;
 
         if (p->lifted)
         {
@@ -142,7 +175,9 @@ static void tickItems(bool frozen)
         }
     }
 
-    for (i = 0; i < MAX_COINS; i++)
+    powTop = top;
+
+    for (i = 0, top = 0; i < coinTop; i++)
     {
         CoinItem *c = &coins[i];
 
@@ -155,6 +190,7 @@ static void tickItems(bool frozen)
             continue;
         }
         c->life--;
+        top = i + 1;   // si se va por abajo más tarde, la cota queda alta: vale
 
         if (frozen) continue;
 
@@ -186,6 +222,8 @@ static void tickItems(bool frozen)
 
         placeCoin(c);
     }
+
+    coinTop = top;
 }
 
 void Pow_tickFrozen(void)
@@ -211,7 +249,7 @@ void Pow_updateAll(void)
         placedShakeX = g_shakeX;
         placedShakeY = g_shakeY;
 
-        for (i = 0; i < MAX_POW_TOTAL; i++)
+        for (i = 0; i < powTop; i++)
             if (pows[i].alive)
                 sprPos(pows[i].sprite, pows[i].x + POW_SPR_OFF, pows[i].y + POW_SPR_OFF);
     }
@@ -219,15 +257,14 @@ void Pow_updateAll(void)
     if (++pulseTick < POW_PULSE_EVERY) return;
     pulseTick = 0;
 
-    for (i = 0; i < MAX_POW_TOTAL; i++)
+    for (i = 0; i < powTop; i++)
     {
         Pickup *p = &pows[i];
 
         if (!p->alive) continue;
 
         if (++p->frame >= GROUND_FRAMES) p->frame = 0;
-        sprAnimFrame(p->sprite, animOf[p->type], p->frame);
-        sprTile(p->sprite, groundTile[p->type][p->frame]);
+        sprSetLook(p->sprite, &groundLook[p->type][p->frame]);   // sprAnimFrame + sprTile
     }
 }
 
@@ -235,7 +272,7 @@ u16 Pow_count(u8 type)
 {
     u16 i, n = 0;
 
-    for (i = 0; i < MAX_POW_TOTAL; i++)
+    for (i = 0; i < powTop; i++)
         if (pows[i].alive && (pows[i].type == type)) n++;
 
     return n;
@@ -261,6 +298,7 @@ static void spawn(u8 type, fix16 x, fix16 y)
 
         pows[i].alive = TRUE;
         pows[i].frame = 0;
+        if (powTop <= i) powTop = i + 1;
         place(&pows[i]);
         return;
     }
@@ -279,6 +317,7 @@ static void spawnCoin(fix16 x, fix16 y)
         if (c->alive) continue;
 
         c->alive = TRUE;
+        if (coinTop <= i) coinTop = i + 1;
         c->flying = 0;
         c->frame = 0;
         c->animAcc = 0;
@@ -311,23 +350,30 @@ bool Pow_spawnML(u8 type, fix16 x, fix16 y)
     return TRUE;
 }
 
+// La munición de un paquete de cada arma: los valores del prefab de
+// MonsterLite y, para PIVOT y PARA, los del GML. En el orden de inc/weapon.h.
+static const u16 packAmmo[WPN_COUNT] = { ML_AMMO_WBLOCK, ML_AMMO_LASER, ML_AMMO_TWAY,
+                                         AMMO_PIVOT, AMMO_PARA,
+                                         ML_AMMO_CIRCULAR, ML_AMMO_MOIRE };
+
+u16 Pow_packAmmo(u8 weapon)
+{
+    return packAmmo[(weapon < WPN_COUNT) ? weapon : 0];
+}
+
 bool Pow_collect(s16 cx, s16 cy, u8 weaponIndex, PowerPickup *out)
 {
     // La munición que da el paquete es la del arma que estaba equipada al
-    // APARECER (paqueteScr: bulletType = getWeaponType() en Start): los
-    // valores del prefab de MonsterLite y, para PIVOT y PARA, los del GML.
-    // En el orden de inc/weapon.h. En MonsterLite se suma a ese arma; como el
-    // arma no cambia en partida, es siempre la equipada.
-    static const u16 ammo[WPN_COUNT] = { ML_AMMO_WBLOCK, ML_AMMO_LASER, ML_AMMO_TWAY,
-                                         AMMO_PIVOT, AMMO_PARA,
-                                         ML_AMMO_CIRCULAR, ML_AMMO_MOIRE };
+    // APARECER (paqueteScr: bulletType = getWeaponType() en Start). En
+    // MonsterLite se suma a ese arma; como el arma no cambia en partida, es
+    // siempre la equipada.
     u16 i;
 
     (void)weaponIndex;
 
     // La moneda (playerMovement.OnTriggerEnter, tag "coin"): suma su valor y
     // sale volando hacia abajo. La que ya vuela no se vuelve a coger.
-    for (i = 0; i < MAX_COINS; i++)
+    for (i = 0; i < coinTop; i++)
     {
         CoinItem *c = &coins[i];
 
@@ -347,7 +393,7 @@ bool Pow_collect(s16 cx, s16 cy, u8 weaponIndex, PowerPickup *out)
         return TRUE;
     }
 
-    for (i = 0; i < MAX_POW_TOTAL; i++)
+    for (i = 0; i < powTop; i++)
     {
         Pickup *p = &pows[i];
         const bool pack = (p->type == POW_PACK);
@@ -367,7 +413,7 @@ bool Pow_collect(s16 cx, s16 cy, u8 weaponIndex, PowerPickup *out)
         out->x = FIX16(p->x);
         out->y = FIX16(p->y);
         out->value = 0;
-        out->ammo = pack ? ammo[(p->weapon < WPN_COUNT) ? p->weapon : 0] : 0;
+        out->ammo = pack ? Pow_packAmmo(p->weapon) : 0;
 
         if (pack)
         {
@@ -390,7 +436,7 @@ s32 Pow_rayFirst(s16 ox, s16 oy, fix16 c, fix16 s)
     s32 best = -1;
     u16 i;
 
-    for (i = 0; i < MAX_POW_TOTAL; i++)
+    for (i = 0; i < powTop; i++)
     {
         s32 d;
 
@@ -406,7 +452,7 @@ s32 Pow_rayFirst(s16 ox, s16 oy, fix16 c, fix16 s)
     }
 
     // Las monedas también son triggers de 1 u.
-    for (i = 0; i < MAX_COINS; i++)
+    for (i = 0; i < coinTop; i++)
     {
         s32 d;
 
@@ -427,10 +473,10 @@ void Pow_replaceAll(void)
     placedShakeX = g_shakeX;
     placedShakeY = g_shakeY;
 
-    for (i = 0; i < MAX_POW_TOTAL; i++)
+    for (i = 0; i < powTop; i++)
         if (pows[i].alive) place(&pows[i]);
 
-    for (i = 0; i < MAX_COINS; i++)
+    for (i = 0; i < coinTop; i++)
         if (coins[i].alive) placeCoin(&coins[i]);
 }
 
@@ -449,4 +495,7 @@ void Pow_clearAll(void)
         coins[i].alive = FALSE;
         sprHide(coins[i].sprite);
     }
+
+    powTop = 0;
+    coinTop = 0;
 }

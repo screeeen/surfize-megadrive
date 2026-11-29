@@ -52,6 +52,12 @@ void Hole_holdDraw(bool hold);
 fix16 Hole_x(u16 i);
 fix16 Hole_y(u16 i);
 
+// Los mismos centros en píxeles enteros, para los bucles de cada frame
+// (Snake_updateAll mira la cabeza contra los seis cada frame): Hole_x es una
+// llamada con un divu.w por el '% HOLE_COUNT', ~200 ciclos cada una.
+extern const s16 Hole_posX[HOLE_COUNT];
+extern const s16 Hole_posY[HOLE_COUNT];
+
 // Agujero donde nace un gusano. oCabeza1/Create_0 recorre los agujeros con
 // instance_find(oAgujerSuper, p - random(p)) y se queda con el de la última
 // vuelta: (N-1) - random(N-1).

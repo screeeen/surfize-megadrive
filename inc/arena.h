@@ -188,6 +188,17 @@
 // Time.deltaTime y un WaitForSeconds(0.1): 3,1 s de tiempo de juego = 155 f.
 // Los dos van con el tiempo escalado: con el tiempo parado (Q8) no cuentan.
 #define ML_LEVEL_MSG_F      155
+// Pausa entre niveles (decisión del usuario del 2026-11-27, no está en
+// MonsterLite), progresiva: la tabla levelPauses de src/game.c dice, según
+// el nivel al que se sube, si se para (dejan de salir oleadas y el mensaje se
+// queda hasta limpiar la arena), cuánto se espera después de limpiarla y si
+// hay un tope para limpiarla. Las builds de medida no la hacen, para que sus
+// cifras sigan siendo comparables.
+#if (PORT_STRESS || PORT_BENCH || PORT_PROF)
+#define LEVEL_PAUSE         0
+#else
+#define LEVEL_PAUSE         1
+#endif
 // "COINS": al recoger una moneda, CoinsManager.isAddingCoins dibuja la línea
 // más abajo durante 10 llamadas a OnGUI (S/HUD.cs:381-396), dos por frame de
 // 60 Hz -> 5 frames de Update -> 4 f. Ver src/hud.c.
@@ -209,6 +220,13 @@
 #define ML_SPEED_F_BASE_MU  800                 // el + 0.8
 #define ML_SPIDER_MAX_MU    1000
 #define ML_SNAKE_MAX_MU     4000
+// Los gusanos van un 10 % más lentos que en MonsterLite en todos los niveles
+// (decisión del usuario del 2026-11-28): la velocidad sorteada x 9/10,
+// redondeada a 1/64 px. Sólo se calcula al crear el gusano: no cuesta nada
+// por frame, así que redondear a píxeles enteros no ahorraría tiempo (el
+// avance es siempre en fix16 por el rumbo).
+#define ML_SNAKE_SPEED_NUM  9
+#define ML_SNAKE_SPEED_DEN  10
 
 // ---------------------------------------------------------------------------
 // IA de enemyMov (bloque 8 de docs/MONSTERLITE_GAP.md, S/enemyMov.cs)
@@ -289,9 +307,45 @@
 // 6 x 0,2 x 1,2 = 1,44 px/f -> 92/64 = 1,4375 en fix16 (-0,17 %).
 #define PLAYER_ACC            GML_SPEED(6)
 
+// Prueba del usuario (2026-11-27): volver a probar el movimiento de
+// MonsterLite (Q7, el del bloque 2), más rápido. PLAYER_MOVE_ML = 1 lo
+// activa; 0 vuelve al del GML. Las builds de medida siguen con el del GML
+// para que sus cifras (AUTOMOVE) sigan siendo comparables.
+// PRUEBA TEMPORAL (petición del usuario del 2026-11-28): todas las armas
+// desbloqueadas y con munición al encender, para probarlas sin comprar. Poner
+// a 0 (o quitar) antes de dar el juego por bueno. Las builds de medida no lo
+// llevan.
+#ifndef TEST_ALL_WEAPONS
+#if (PORT_STRESS || PORT_BENCH || PORT_PROF)
+#define TEST_ALL_WEAPONS      0
+#else
+#define TEST_ALL_WEAPONS      1
+#endif
+#endif
+#define TEST_WEAPON_AMMO      99
+
+#ifndef PLAYER_MOVE_ML
+#if (PORT_STRESS || PORT_BENCH || PORT_PROF)
+#define PLAYER_MOVE_ML        0
+#else
+#define PLAYER_MOVE_ML        1
+#endif
+#endif
+
+#if PLAYER_MOVE_ML
+// playerMovement.move (S/playerMovement.cs:35-65), rama de teclas: 0.2 u por
+// tick de FixedUpdate [prefab player] en cada eje, sin inercia: 4 px/f. El
+// original no normaliza (5,66 px/f en diagonal); por Q7 el port normaliza:
+// 4 / sqrt(2) = 181/64 por eje en diagonal.
+#define ML_PLAYER_SPEED       FIX16(4)
+#define ML_PLAYER_SPEED_DIAG  FIX16R(4.0 * 0.70710678118654752)
+// "BOUNDARIES" (S/playerMovement.cs:129-146): wrap en los bordes exactos.
+#define PLAYER_WRAP_OFFSET    0
+#else
 // stPlayerMovement(): wrap en los cuatro bordes con margen offSet = 15
 // (oPlayer/Create_0) -> 3 px.
 #define PLAYER_WRAP_OFFSET    GML_LEN(15)
+#endif
 
 // SphereCollider del prefab player [prefab]: radio 0.18 u, escala 1 ->
 // 3,6 px. Las distancias de colisión son enteras (píxeles), así que la
@@ -537,13 +591,16 @@
 #define ML_HOLO_TOUCH_R       ((36 + ML_HOLO_RADIUS_X10) / 10)                                // 9
 #define ML_HOLO_TOUCH_R2      (((36 + ML_HOLO_RADIUS_X10) * (36 + ML_HOLO_RADIUS_X10)) / 100) // 81
 
+// Munición por paquete. Desde el 2026-11-29 (decisión del usuario) LASER 25,
+// CIRCULAR 10, MOIRE 30, PIVOT 10 y PARA 20; WBLOCK y TWAY siguen como en el
+// original. Antes: paqueteScr [prefab] y, para PIVOT y PARA, el GML.
 // Munición por paquete (paqueteScr [prefab]). PIVOT y PARA no existen en
 // MonsterLite: siguen con la del GML (AMMO_PIVOT, AMMO_PARA).
 #define ML_AMMO_WBLOCK        10
-#define ML_AMMO_LASER         4
+#define ML_AMMO_LASER         25
 #define ML_AMMO_TWAY          10
-#define ML_AMMO_CIRCULAR      4
-#define ML_AMMO_MOIRE         3
+#define ML_AMMO_CIRCULAR      10
+#define ML_AMMO_MOIRE         30
 
 // Umbrales de desbloqueo por kills de récord (oWeaponBox/Create_0 +
 // stCheckWeapon). NO son los del .yyp de surfize_changes (1/2/3/4, valores de
@@ -556,8 +613,8 @@
 
 // Munición por paquete de las dos armas del GML que MonsterLite no tiene
 // (oPlayer/Collision_oPaquete). Las demás, ML_AMMO_*.
-#define AMMO_PIVOT          5
-#define AMMO_PARA           8
+#define AMMO_PIVOT          10
+#define AMMO_PARA           20
 
 // generaPaquete
 #define PAQUETES_16         16
@@ -607,6 +664,15 @@
 
 // Vidas y mechas (alarm de cada objeto)
 #define PARA_LIFE           GML_FRAMES(6)       // oBulletPara/Create: alarm = 6
+// PARA modificado (decisión del usuario del 2026-11-29): sin el haz de
+// colores de delante de la nave (object0/object1), sólo las balas azules, sin
+// el tope de una a la vez y con más cadencia: una cada PARA_SHOT_F frames
+// (el GML disparaba cada 5 y sólo con la anterior ya muerta). PARA_GML = 1
+// vuelve al PARA del GML.
+#ifndef PARA_GML
+#define PARA_GML            0
+#endif
+#define PARA_SHOT_F         4
 #define BOMB_FUSE           GML_FRAMES(60)      // oBomba/Create: alarm = 60
 
 // Máscaras de los proyectiles (bbox del sprite respecto al origen, x0.2)

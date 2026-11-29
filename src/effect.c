@@ -47,6 +47,13 @@
 
 #define EFFECT_T_MAX    FIX16(6)
 #define EFFECT_T_STEP   FIX16R(3.0 * 1.2)   // random(3) a 60 Hz -> 50 Hz
+
+// Los restos por EFFECT_T_STEP, EXPL_DUST_SIZES y EXPL_DUST_FRAMES van con
+// umod230/umod3/umod5 (inc/fastmath.h): mismos valores sin divu.w. Si cambia
+// alguna de las tres, hay que cambiar también la función.
+_Static_assert(EFFECT_T_STEP == 230, "umod230");
+_Static_assert(EXPL_DUST_SIZES == 3, "umod3");
+_Static_assert(EXPL_DUST_FRAMES == 5, "umod5");
 #define EFFECT_SPR_OFF  (-(EXPL_CELL / 2))  // celda de 64x64 centrada
 
 #define DUST_LIFE       GML_FRAMES(40)      // alarm = 40
@@ -191,6 +198,166 @@ static NO_INLINE void place(Effect *e)
     else                         sprPos(e->sprite, ix, iy);
 }
 
+// ---------------------------------------------------------------------------
+// El aro de recoger una nave holo (petición del usuario del 2026-11-27)
+//
+// No existe ni en MonsterLite ni en el GML: es una señal de que la nave ha
+// recogido (activado) una holo. Desde el 2026-11-28 (el usuario lo quiere
+// CERRADO y del color de la nave): un aro azul (el de la holo activa) que en
+// HOLORING_LIFE frames (medio segundo a 50 Hz) crece de 9 a 14 px de radio,
+// sin abrirse nunca, y se apaga parpadeando los últimos HOLORING_BLINK.
+//
+// Arte: un cuarto de aro de 16x16 por radio (tools/ml_holoring.py,
+// HOLORING_FRAMES frames). El aro son cuatro sprites que apuntan a los
+// MISMOS 4 tiles con los cuatro volteos, siempre pegados, así que siempre
+// está cerrado; crecer es cambiar de frame, que sube por DMA los 4 tiles del
+// radio nuevo (VStream, 128 bytes, como mucho HOLORING_FRAMES veces por aro).
+// VRAM: 4 tiles, los mismos que antes. Sin random(): no toca la partida.
+//
+// HOLORING_MAX es 1 (y no puede ser más: los 4 tiles son de un solo aro).
+// Cada ranura del pool, aunque esté aparcada, son 34 ciclos por frame en el
+// montador (src/spr_a.s); con 3 aros el arnés g8 perdía ~1 % de vueltas.
+// Recoger otra holo antes de medio segundo pasa el aro a la nueva.
+// holoRingLive evita recorrer el aro cuando no hay ninguno.
+//
+// Va con los efectos: se para con el tiempo parado y se frena en la cámara
+// lenta de la muerte, como las explosiones (Effect_updateWorld).
+// ---------------------------------------------------------------------------
+#define HOLORING_MAX    1
+#define HOLORING_LIFE   25                  // 0,5 s a 50 Hz
+#define HOLORING_FRAMES 6                   // radios 9..14 (tools/ml_holoring.py)
+#define HOLORING_BLINK  6                   // últimos frames, uno sí y otro no
+#define HOLORING_CELL   16                  // el cuarto: 2x2 tiles
+
+// El frame (radio) de cada frame de vida: crece con frenada en los 16
+// primeros, round(5 * (1 - (1 - t)^2)), y se queda en el más grande.
+static const u8 holoRingFrame[HOLORING_LIFE] =
+{
+    0, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5
+};
+_Static_assert(HOLORING_MAX == 1, "un solo hueco de VRAM para el aro");
+
+typedef struct
+{
+    s16    x, y;                            // centro, en el campo
+    u8     age;                             // HOLORING_LIFE = libre
+    MDSpr *q[4];                            // arriba izq., arriba der., abajo izq., abajo der.
+} HoloRing;
+
+static VStream  holoRingStream;
+static HoloRing holoRings[HOLORING_MAX];
+static u16      holoRingNext;
+static u16      holoRingLive;           // aros en marcha
+
+static void holoRingHide(HoloRing *r)
+{
+    u16 k;
+
+    for (k = 0; k < 4; k++) sprHide(r->q[k]);
+}
+
+// Dibujo: el radio que toca (sube sus tiles si cambia) y los cuatro cuartos
+// pegados alrededor del centro.
+static void holoRingPlace(const HoloRing *r)
+{
+    const s16 x0 = r->x - HOLORING_CELL;
+    const s16 y0 = r->y - HOLORING_CELL;
+    const s16 x1 = r->x;
+    const s16 y1 = r->y;
+
+    VStream_frame(&holoRingStream, r->q[0],
+                  holoRingSprite.animations[0]->frames[holoRingFrame[r->age]]);
+
+    sprPos(r->q[0], x0, y0);
+    sprPos(r->q[1], x1, y0);
+    sprPos(r->q[2], x0, y1);
+    sprPos(r->q[3], x1, y1);
+}
+
+void Effect_initHoloRing(void)
+{
+    static const u16 flip[4] =
+    {
+        0, TILE_ATTR_HFLIP_MASK, TILE_ATTR_VFLIP_MASK,
+        TILE_ATTR_HFLIP_MASK | TILE_ATTR_VFLIP_MASK
+    };
+    u16 k;
+
+    // El primer cuarto reserva el hueco (VTile_alloc del frame más gordo, 4
+    // tiles) y los otros tres apuntan a él con su volteo.
+    holoRings[0].age = HOLORING_LIFE;
+    holoRings[0].q[0] = VStream_add(&holoRingStream, &holoRingSprite, PAL1);
+    for (k = 1; k < 4; k++)
+    {
+        MDSpr *s = VSpr_add(&holoRingSprite, PAL1, holoRingStream.base);
+
+        sprAnim(s, 0);
+        s->attr |= flip[k];
+        holoRings[0].q[k] = s;
+    }
+    holoRingNext = 0;
+    holoRingLive = 0;
+}
+
+void Effect_holoRing(fix16 x, fix16 y)
+{
+    u16 i, slot = holoRingNext;
+
+    for (i = 0; i < HOLORING_MAX; i++)
+    {
+        if (holoRings[i].age >= HOLORING_LIFE)
+        {
+            slot = i;
+            break;
+        }
+    }
+
+    if (holoRings[slot].age >= HOLORING_LIFE) holoRingLive++;
+    holoRings[slot].x = F2I(x);
+    holoRings[slot].y = F2I(y);
+    holoRings[slot].age = 0;
+    holoRingPlace(&holoRings[slot]);
+    holoRingNext = (slot + 1) % HOLORING_MAX;
+}
+
+static void holoRingUpdate(void)
+{
+    u16 i;
+
+    if (holoRingLive == 0) return;
+
+    for (i = 0; i < HOLORING_MAX; i++)
+    {
+        HoloRing *r = &holoRings[i];
+
+        if (r->age >= HOLORING_LIFE) continue;
+
+        if (++r->age >= HOLORING_LIFE)
+        {
+            holoRingHide(r);
+            holoRingLive--;
+            continue;
+        }
+
+        if ((r->age >= (HOLORING_LIFE - HOLORING_BLINK)) && (r->age & 1))
+            holoRingHide(r);
+        else
+            holoRingPlace(r);
+    }
+}
+
+static void holoRingClear(void)
+{
+    u16 i;
+
+    for (i = 0; i < HOLORING_MAX; i++)
+    {
+        holoRings[i].age = HOLORING_LIFE;
+        holoRingHide(&holoRings[i]);
+    }
+    holoRingLive = 0;
+}
+
 void Effect_initAll(void)
 {
     u16 i;
@@ -231,7 +398,7 @@ static void spawnAt(fix16 x, fix16 y)
     effects[slot].x = x;
     effects[slot].y = y;
     // size = random(30*0.1): aquí, uno de los tres tamaños de la hoja.
-    effects[slot].anim = EXPL_ANIM_DUST + (random() % EXPL_DUST_SIZES);
+    effects[slot].anim = EXPL_ANIM_DUST + umod3(random());   // % EXPL_DUST_SIZES
     effects[slot].frame = 0;
     effects[slot].tick = 0;
 
@@ -392,6 +559,7 @@ void Effect_updateWorld(void)
     u16 i;
 
     bombUpdate();
+    holoRingUpdate();
 
     for (i = 0; i < MAX_EFFECTS; i++)
     {
@@ -403,7 +571,7 @@ void Effect_updateWorld(void)
         {
             s16 frame;
 
-            e->t += (fix16)(random() % (u16)EFFECT_T_STEP);
+            e->t += (fix16)umod230(random());   // % EFFECT_T_STEP
 
             if (e->t > EFFECT_T_MAX)
             {
@@ -428,8 +596,8 @@ void Effect_updateWorld(void)
             // random_range(0.1, 20) cada frame: aquí, uno de los tres tamaños
             // y uno de los cinco frames, sorteados en cada frame.
             const u16 r = random();
-            const u16 a = EXPL_ANIM_DUST + (r % EXPL_DUST_SIZES);
-            const u16 f = (r >> 4) % EXPL_DUST_FRAMES;
+            const u16 a = EXPL_ANIM_DUST + umod3(r);    // % EXPL_DUST_SIZES
+            const u16 f = umod5(r >> 4);                // % EXPL_DUST_FRAMES
 
             if (--e->life == 0)
             {
@@ -487,6 +655,7 @@ void Effect_clearAll(void)
     deathTimer = 0;
     sprHide(deathSprite);
     Effect_bombCancel();
+    holoRingClear();
 
     if (deathWhite)
     {

@@ -78,6 +78,10 @@ void HUD_setHold(bool on);
 // levelUpgrade() acaba de subir de nivel: "LEVEL n / NEXT UPGRADE..." 155 f.
 void HUD_levelUp(void);
 
+// Pausa entre niveles (LEVEL_PAUSE en inc/arena.h): con TRUE el mensaje de
+// nivel no caduca; con FALSE se quita.
+void HUD_levelHold(bool on);
+
 // La oleada 27: " !!!" en rojo 26 f.
 void HUD_waveAlert(void);
 

@@ -95,7 +95,14 @@ void Entity_wrapPlayfield(Entity *e, s16 margin)
 
 u8 Entity_angleFrame8(fix16 angle)
 {
-    return (u8)(((F2I(fnorm(angle)) + 22) / 45) & 7);
+    // fnorm deja el ángulo en [0, 360), así que el dividendo v va de 22 a
+    // 381. Para 0 <= v <= 381, v / 45 == (v * 1457) >> 16 exactamente
+    // (comprobado valor a valor): un mulu.w en vez de la división con signo
+    // de int, que llamaba a __divsi3 (~740 ciclos por llamada, medido; esto
+    // se llama por araña, cabeza, cola y holo cada frame). Mismo resultado.
+    const u16 v = (u16)(F2I(fnorm(angle)) + 22);
+
+    return (u8)((((u32)v * 1457u) >> 16) & 7);
 }
 
 u8 Entity_frame8(const Entity *e)
@@ -107,7 +114,12 @@ u8 Entity_angleFrame32(fix16 angle)
 {
     // En unidades de 1/64 de grado: un paso son 11,25 * 64 = 720 y se
     // redondea al más cercano sumando medio paso.
-    return (u8)(((u16)(fnorm(angle) + 360) / 720) & (ENTITY_ROT_SMOOTH - 1));
+    // v va de 360 a 23399 y, en ese rango, v / 720 == (v * 11651) >> 23
+    // exactamente (comprobado valor a valor de 0 a 23399): un mulu.w en vez
+    // del divu.w (~140 ciclos). Mismo resultado.
+    const u16 v = (u16)(fnorm(angle) + 360);
+
+    return (u8)((((u32)v * 11651u) >> 23) & (ENTITY_ROT_SMOOTH - 1));
 }
 
 u8 Entity_frame32(const Entity *e)

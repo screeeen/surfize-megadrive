@@ -2491,7 +2491,7 @@ Decisiones que aplica: Q9 tal como la matizó el usuario al cerrar el bloque 2 (
 - **Disparo** (`src/game.c`, `S/disparo.cs:32-160`): sólo cuenta y dispara si hay enemigo; `shootTime` empieza en 4 y baja 1 por frame; al llegar a 1 dispara el arma con munición (y gasta 1) o la bala fina sin ella. Cadencias 8 (fina) / 4 (WBLOCK) / 5 (LASER) / 3 (TWAY) / 2 (MOIRE) / 4 (CIRCULAR, Q12) f; PIVOT y PARA, 5 f del GML. Desaparecen el primer disparo a los 25 f y la bala fina extra del frame en que se acaba la munición (GML).
 - **Apuntado**: el objetivo es el de `getClosest` (`S/enemyController.cs:194`): arañas y **cabezas**, no eslabones. Con el del GML (eslabón más cercano) y balas que atraviesan eslabones, la bala fina hizo **0 bajas en 600 f**. Las ocultas en su agujero siguen contando, como antes.
 - **Balas** (fina y gorda): 12 px/f, caja de 16×16 centrada, mueren al salir de pantalla. **Atraviesan los eslabones.** Contra la cabeza, regla de MonsterLite: si `hp < 0` muere; si no, resta (fina 1, gorda 3). La gorda que no mata sigue y no vuelve a tocar esa cabeza (`OnTriggerEnter` sólo salta al entrar: máscara `ignore`). Con `hp` 4 (`ML_SNAKE_HP`, ahora en los dos gusanos; el GML daba 4 y 2) la fina mata al 6.º impacto y la gorda al 3.º. La araña muere de cualquier impacto. Cada impacto hace explosión, y cada baja, la metralla (petición del autor).
-- **LASER y MOIRE** (`S/RaycastScr.cs`): impacto instantáneo. Mientras viva el rayo (25 f el del LASER, 7 f el del MOIRE) se lanza cada frame desde la nave en su rumbo, sin distancia máxima, y mata al primer objeto de la línea si es araña o cabeza. Tapan: eslabones, agujeros (17,6 px), lo que hay en el suelo y las balas finas en vuelo (`Coll_rayCircle`, `*_rayFirst`). El haz visible son 16 puntos amarillos (`dot.png` del GML) cada 20 px hasta el borde, 2 f (LASER, quieto donde se disparó) o 7 f (MOIRE, sigue a la nave).
+- **LASER y MOIRE** (`S/RaycastScr.cs`): impacto instantáneo. Mientras viva el rayo (25 f el del LASER, 7 f el del MOIRE) se lanza cada frame desde la nave en su rumbo, sin distancia máxima, y mata al primer objeto de la línea si es araña o cabeza. Tapan: eslabones, agujeros (17,6 px), lo que hay en el suelo y las balas finas en vuelo (`Coll_rayCircle`, `*_rayFirst`). El haz visible son 16 puntos amarillos (`dot.png` del GML) cada 20 px hasta el borde, 2 f (LASER, quieto donde se disparó) o 7 f (MOIRE, sigue a la nave). **Cambiado el 2026-11-28**: ahora es una línea blanca de tramos de puntos, ver "Auditoría del LASER".
 - **CIRCULAR** (`S/circCont.cs`, `S/circularScr.cs`): 3 bolas a 20 px de la nave (0°, 120°, 240°). Con munición se sueltan y van a 24 px/f a la araña o cabeza visible más cercana a ellas; sin munición orbitan a 2,4°/f. Una suelta no vuelve a orbitar. Esfera de 4 px; resta 3 a la cabeza y muere en el impacto; la explosión sólo sale si queda menos de 2 enemigos.
 - **Munición por arma** (`g_ammo[]`): paquete de 10 / 4 / 10 / 4 / 3 (WBLOCK, LASER, TWAY, CIRCULAR, MOIRE) y 5 / 8 (PIVOT, PARA, GML). La del arma equipada vive en `g_playerBullets` durante la partida y vuelve a `g_ammo` al morir; no se reinicia al empezar (Q10).
 - **Selector del menú**: siete iconos; el cursor salta las armas que no se pueden elegir. PIVOT (récord > 80) y PARA (> 100) siguen el desbloqueo por récord; NEXT enseña el umbral del siguiente. Marquesinas nuevas: " CIRCLES " y " MOIRE " (nombres de la tienda). Voz sólo para las cinco del GML.
@@ -2505,7 +2505,7 @@ Decisiones que aplica: Q9 tal como la matizó el usuario al cerrar el bloque 2 (
 | ~~Las cinco armas de MonsterLite están disponibles sin comprar~~ | Resuelto en el bloque 5: se compran en la tienda | — |
 | En el frame en que el rayo mata, la baja cuenta una vez | En el original todos los `RaycastObj` vivos golpean al mismo enemigo (Destroy diferido) y cada uno suma y suelta premio | Menos puntos y premios que el original con LASER y MOIRE en fuego sostenido |
 | El rayo se ordena por la proyección del centro de cada collider, no por el punto de entrada | Más barato; sólo cambia el orden de dos objetos casi solapados en la línea | — |
-| El haz son puntos amarillos, no una línea | El VDP no dibuja líneas; el segmento de láser del GML a escala 0,2 (1×6 px) no se veía | Línea de puntos cada 20 px |
+| El haz son puntos amarillos, no una línea | El VDP no dibuja líneas; el segmento de láser del GML a escala 0,2 (1×6 px) no se veía | Línea de puntos cada 20 px. **Cambiado el 2026-11-28**: línea blanca de tramos, ver "Auditoría del LASER" |
 | Las bolas sólo persiguen enemigos visibles | Los enemigos que el port esconde 75 f en su agujero (GML, hasta el bloque 8) no se pueden tocar; las bolas se quedaban encima y llenaban el pool (caso peor 340/600) | Sin enemigo visible, la bola se destruye (como sin enemigos en MonsterLite) **Bloque 8**: los enemigos ya nacen visibles; las bolas persiguen a cualquiera (`Enemy_closest`). |
 | Las cajas de los enemigos siguen siendo las del GML; el rayo usa los radios de MonsterLite (8,4 / 9,6 / 17,6 px) | Las esferas de los enemigos son del bloque 8 | Una bala y el rayo pueden no coincidir en el borde de un enemigo **Resuelto en el bloque 8**: balas y rayo usan las mismas esferas. |
 | Desplazamiento del WBLOCK de 6 px (5,8) | `sprite.bounds.size.x / 2` del sprite de la NAVE (`disparo` está en ella): `nave.png`, 58 px a 100 px/u, leído con UnityPy el 2026-11-16 (la primera entrega usaba 12 px, deducidos de la bala) | Redondeo de 0,2 px |
@@ -2594,6 +2594,82 @@ Decisión del usuario: el logo se convierte desde el arte de MonsterLite. `tools
 |---|---|---|
 | El logo llega al blanco y sale fundiendo; el menú entra fundiendo | Decisión del usuario | El arranque dura ~1,9 s más fundido del menú (0,4 s), en vez de 0,8 s con corte |
 
+### PARA: sin el haz de colores, sólo balas azules (2026-11-29)
+
+Decisión del usuario: "quita esa línea de colores que tiene la nave delante de sí, deja sólo las balas azules con un poco más de cadencia". El PARA del GML es una bala azul rápida (`oBulletPara`, 15,36 px/f, vida 5 f, una sola a la vez) más un haz de 14 segmentos que laten y cambian de color delante de la nave (`object0`/`object1`, `src/beam.c`).
+
+- Con `PARA_GML` 0 (`inc/arena.h`, por defecto) el haz no sale y las balas ya no esperan a que muera la anterior: una cada `PARA_SHOT_F` = 4 frames (antes, cada 5 y sólo con la anterior muerta). Velocidad, vida y daño de la bala, los del GML.
+- `updateBeam` sigue llamando a `random()` aunque no pinte el haz, para no cambiar la secuencia aleatoria de la partida.
+- `PARA_GML` 1 vuelve al PARA del GML tal cual.
+
+| Qué | Por qué | Consecuencia en juego |
+|---|---|---|
+| PARA sin haz, balas sin tope de una a la vez, cada 4 f | Decisión del usuario | Sólo se ven las balas azules; dispara más a menudo y el haz ya no daña al roce |
+
+### Munición por paquete (2026-11-29)
+
+Decisión del usuario: más munición por paquete en cinco armas (`inc/arena.h`). Como comprar un arma da un paquete (2026-11-28), también cambia lo que trae al comprarla.
+
+| Arma | Antes | Ahora | Origen del valor anterior |
+|---|---|---|---|
+| WBLOCK | 10 | 10 | MonsterLite |
+| LASER | 4 | **25** | MonsterLite |
+| TWAY | 10 | 10 | MonsterLite |
+| PIVOT | 5 | **10** | GML |
+| PARA | 8 | **20** | GML |
+| CIRCULAR | 4 | **10** | MonsterLite |
+| MOIRE | 3 | **30** | MonsterLite |
+
+| Qué | Por qué | Consecuencia en juego |
+|---|---|---|
+| Más munición por paquete en LASER, PIVOT, PARA, CIRCULAR y MOIRE | Decisión del usuario | Las armas caras duran mucho más; la partida es más fácil con ellas |
+
+### GEAR: izquierda y derecha cambian el arma en cualquier fila (2026-11-29)
+
+Decisión del usuario: "cuando pulso izquierda y derecha quiero que cambie el arma, da igual el estante". `storeInput` (`src/menu.c`) cambia el arma equipada con izquierda/derecha sea cual sea la fila del cursor; arriba/abajo siguen moviendo el cursor y A/START/C, eligiendo. En MonsterLite el arma sólo se cambiaba en el estante. Además, en las filas de las armas de pago el botón sólo compra: ya no equipa el arma (ni la recién comprada), y con el arma ya comprada no hace nada. En MonsterLite el botón la equipaba; con el cursor empezando en la fila del LASER, pulsar el botón devolvía al LASER el arma elegida con izquierda/derecha.
+
+| Qué | Por qué | Consecuencia en juego |
+|---|---|---|
+| Izquierda/derecha cambian el arma en toda la tienda | Decisión del usuario | Se elige el arma sin bajar al estante |
+| El botón en las filas de armas sólo compra, no equipa | Decisión del usuario | Comprar un arma no la deja puesta: hay que elegirla con izquierda/derecha |
+
+### Gusanos un 10 % más lentos (2026-11-28)
+
+Decisión del usuario: "baja la velocidad progresiva de los gusanos un 10 %". `Snake_spawn` (`src/snake.c`) multiplica la velocidad sorteada por `enemyMov.setSpeed` (`Entity_mlSpeed`, que sigue igual para las arañas) por `ML_SNAKE_SPEED_NUM / ML_SNAKE_SPEED_DEN` = 9/10, redondeado a 1/64 px. Se conserva la progresión por nivel (`(level % 10) + 0.8`) y el sorteo; sólo baja la escala. Se calcula una vez al crear el gusano, así que no hay nada que optimizar redondeando a píxeles: el avance va siempre en fix16 según el rumbo. El sorteo hace las mismas llamadas a `random()`, así que la secuencia aleatoria no cambia.
+
+| Qué | Por qué | Consecuencia en juego |
+|---|---|---|
+| Gusanos al 90 % de la velocidad de MonsterLite en todos los niveles | Decisión del usuario | Más fáciles de esquivar y de alcanzar; las arañas no cambian |
+
+`tools/measure.sh`: 566/29 → **549/29**. No es la misma partida (los gusanos van por otro sitio), así que la cifra no se compara directamente con la anterior: es la nueva referencia.
+
+### Prueba: movimiento de MonsterLite otra vez (2026-11-27)
+
+A petición del usuario ("quiero probar la otra, que era más rápida"), `PLAYER_MOVE_ML` en `inc/arena.h` vuelve al movimiento del bloque 2 (Q7): 4 px/f por eje, diagonal normalizada a 181/64 px/f por eje, wrap sin margen. `PLAYER_MOVE_ML 0` deja el del GML (1,44 px/f, decisión del 2026-11-16). Es una prueba: la decisión del 2026-11-16 sigue en pie hasta que el usuario diga. Las builds de medida siguen con el del GML para que las cifras con `AUTOMOVE` sean comparables (`measure.sh` 564/28). Medido en BlastEm: 2560/64 = 40 px en 10 f en recto (4 px/f) y 181/64 por eje y frame en diagonal.
+
+### Pausa entre niveles (2026-11-27)
+
+Decisión del usuario: "deja un par de segundos cuando pasa de nivel. Pasa de nivel, mantiene el texto en pantalla, mata el último enemigo del anterior nivel, 2 segundos, desaparece el texto, entran enemigos del siguiente nivel", y después: "las pausas tienen que ser progresivas, en los primeros niveles no debería haber pausas o deberían ser imperceptibles porque rompen el flujo". No está en MonsterLite: allí las oleadas siguen cada 20 f y el mensaje se quita a los 155 f (`ChangeLevelWait`).
+
+Los niveles llegan cada vez más espaciados (el umbral es `factorLevel * (level + 1)` y `factorLevel` se dobla): el 2, 3 y 4 caen a las 2, 2 y 3-4 bajas; el 5 a ~6 más, el 6 a ~11, el 7 a ~21, el 8 a ~41 y el 10 a ~100. Tabla `levelPauses` en `src/game.c`, por nivel al que se sube:
+
+| Nivel | Qué pasa |
+|---|---|
+| 2-4 | Sin pausa, como MonsterLite: el mensaje 155 f y las oleadas siguen |
+| 5-6 | Dejan de salir oleadas hasta limpiar la arena; la siguiente sale en cuanto se limpia. Como mucho 500 f (10 s) esperando |
+| 7 / 8 / 9 | Hasta limpiar y luego 25 / 50 / 75 f (0,5 / 1 / 1,5 s) |
+| 10+ | Hasta limpiar y luego 100 f (2 s) |
+
+- `Game_levelUpgrade` (`src/game.c`) busca la fila del nivel nuevo; si la hay, pone `levelHold` y `HUD_levelHold(TRUE)`: el mensaje "LEVEL n / NEXT UPGRADE" no caduca.
+- `startSequence`: con `levelHold` no se sacan oleadas (ni sus power-ups). Con la arena vacía (`Enemy_countAlive` + `Snake_countType` de los dos tipos) cuenta frames; si aparece alguno, vuelve a 0. Al pasar de `wait` (o al acabar `timeout`), `HUD_levelHold(FALSE)` quita el mensaje y la primera oleada sale ese mismo frame.
+- Otra subida durante la pausa toma la fila del nivel nuevo y reinicia las cuentas.
+- El mensaje dura lo más largo entre sus 155 f de MonsterLite (que siguen contando durante la pausa) y la pausa: al soltarla sólo se quita si ya han pasado. Corregido el 2026-11-28 tras la verificación: antes se quitaba al soltar, y en el nivel 5-6 se veía ~1 frame. La espera tras limpiar dura exactamente `wait` frames (antes `wait` + 1).
+- Las builds de medida (`PORT_STRESS`, `PORT_BENCH`, `PORT_PROF`) no la hacen (`LEVEL_PAUSE` 0 en `inc/arena.h`), para que sus cifras sigan siendo comparables. `measure.sh`: 564/28.
+
+| Qué | Por qué | Consecuencia en juego |
+|---|---|---|
+| Desde el nivel 5, al subir no salen enemigos hasta limpiar la arena, con una espera que crece hasta 2 s en el 10 | Decisión del usuario | Un respiro en los niveles altos sin cortar el ritmo de los primeros |
+
 ### Logo ARENA en el menú (2026-11-27)
 
 Decisión del usuario: en el menú va el logo de ARENA, no el de SURFIZE (sprite176 del GML). Es el de MonsterLite: `S/menu.cs` dibuja la textura `splash` del prefab `Prefabs/States/Menu.prefab`, que es `Assets/Art/splash_alt.png` (ARENA blanco sobre transparente, dibujo de 974×818 en 1200×1200; referencia encontrada por GUID en el prefab). `tools/ml_arena_logo.py` → `res/sprite/logo.png` (56×56, 7×7 tiles, grises de HOLE_PAL); `tools/gm2md.py` ya no escribe ese fichero. El código del menú (`drawLogo`, composición con los agujeros) no cambia.
@@ -2681,7 +2757,7 @@ Decisión del usuario del 2026-11-20 (`docs/MONSTERLITE_DECISIONES.md`): **el ju
 | Qué | Por qué | Consecuencia en juego |
 |---|---|---|
 | Bomba y rayos: como mucho 6 entre los dos en el suelo (`ML_GROUND_POW_MAX`, invención) | No caducan y comparten pool con los paquetes; MonsterLite no los limita | Con 6 esperando, las oleadas 3 y 4 no crean más |
-| Rayos: 3 puntos por rayo (vértices 2, 4 y 6 de 9), color al azar por rayo y frame entre azul, plata y amarillo | El VDP no dibuja líneas; con hasta 11 rayos, 7 puntos serían 77 sprites de 80 | Rayos de puntos con ruido de ±8 px |
+| Rayos: 3 puntos por rayo (vértices 2, 4 y 6 de 9), color al azar por rayo y frame entre azul, plata y amarillo | El VDP no dibuja líneas; con hasta 11 rayos, 7 puntos serían 77 sprites de 80 | Rayos de puntos con ruido de ±8 px. **Sustituido el 2026-11-27**: no se veían; ver "Los rayos se ven" |
 | Línea a las holo: 3 puntos (antes 6 a cada réplica) | 10 líneas × 6 = 60 sprites | Línea más espaciada |
 | La congelación va después del estallido, no antes | En MonsterLite el `Sleep` va primero y el estallido sale al acabar; aquí se congela con las explosiones ya puestas | Ninguna apreciable (100 ms) |
 | Los rayos en curso se pierden si la nave muere | En MonsterLite seguirían y sumarían bajas a una partida ya acabada | El game over no cambia después de morir |
@@ -3092,6 +3168,519 @@ Lo que se puede decir: el **coste de CPU seguro es la estela** (~5 vueltas en el
 | La nave no se agranda a ×4 (`landingAnim`) en la muerte ni con el tiempo parado | 144 tiles por frame y quedan 6 | Se queda a su tamaño |
 | El fondo envuelto en la sacudida grande: exacto en horizontal; en vertical asoman 16 px de las filas 0-1 por encima | El plano mide 32 filas para 30 del campo | Sólo en la sacudida grande, 1-3 frames |
 
+#### Proyectiles con holo (2026-11-29, decimocuarta entrega): la cota de ranuras y las cajas de descarte de las balas
+
+**A. La bala del WBLOCK con el arte de MonsterLite: ya lo es.**
+- El usuario pidió probar `fatBullet`.
+- `Bullet.prefab` (leído con UnityPy) apunta `fatBullet` a `Assets/Art/sBullet.png`: 116×96, blanco con borde amarillo (255,255,64), 100 px por unidad, `m_Color` blanco, escala 1.
+- Es **píxel a píxel** el `sBullet` del GML (96×116) traspuesto.
+- En MonsterLite la bala avanza por `transform.right` con el lado largo en X: el lado largo va en la dirección del movimiento, igual que en el GML.
+- A 1 u = 20 px mide 23,2×19,2 px, lo mismo que el GML a ×0,2.
+- El frame del port tiene ese tamaño. La única diferencia es el borde: gris claro (219) con esquinas amarillas, frente al amarillo pálido que sale de reducir el de MonsterLite.
+- Comparación ampliada: `out/bench/fatbullet/comparacion_ml_puerto.png`.
+- **No se ha hecho el interruptor:** cambiaría un rectángulo blanco por el mismo rectángulo blanco. Si el usuario quiere otra cosa (borde amarillo, otro tamaño, otro dibujo), es una decisión nueva.
+- La nota de "Objetos del suelo" que decía que `fatBullet` era otro dibujo está corregida.
+
+**B. Conclusión.** En el bucle de `Proj_update` costaba mucho recorrer las ranuras vacías, y con holo, las dos preguntas de colisión de cada bala.
+- `Proj_update` baja un **38 % en estrés y un 28 % con 10 holo**.
+- En vueltas: **+0,9 % en estrés y +7,0 a +9,7 % con holo**.
+- La partida no cambia:
+  - las bajas por vuelta son idénticas en 36/36;
+  - tablas y capturas idénticas byte a byte en 6 casos, también moviéndose.
+
+**Medida, antes** (arnés `g8`; `cyc.py` y una copia con contadores, `instr_proj.py` + `cycq.py`, 150 llamadas):
+
+| Qué | plain | s1 |
+|---|---|---|
+| `Proj_update`, media por llamada | 11 843 | 33 915 (14 % del tiempo) |
+| Ranuras ocupadas por llamada, de 56 | 3,3 (2,2 holo inertes) | 11,7 (6 holo) |
+| Balas que llegan a `hitML` por llamada | 1,0 | 5,6 |
+| Antes del bucle (rayo, haz, pivote) | ~250 | — |
+| `hitML` por llamada (mediana) | — | 2 010 |
+| `Enemy_hit` / `Snake_hitHead` desde `hitML` | 577 / 1 197 | — |
+| Apuntado de la holo, cada 4 frames: `Enemy_closest` / `Snake_closestHead` / `Fast_angle` / `holoAnim` | — | 484 / 774 / 499 / 445 |
+| `spawn` (disparo de holo, cada 33 frames) | — | 2 647 |
+
+- **Ranura vacía:** ~90 ciclos en el bucle. El puntero a la ranura vive en la pila por la presión de registros de un bucle de ~3 400 instrucciones, y había ~45-52 vacías en cada vuelta. Con 2 holo inertes y sin balas, `Proj_update` costaba 7 400-8 000 en estrés.
+- **Librería de software:** ninguna llamada. `F16_normalizeAngle` de SGDK sólo en el pivote, el TWAY y la holo inerte (1 de cada 8 frames).
+
+**Cambios** (C portable, `src/projectile.c`, `src/snake.c`, `inc/snake.h`, `inc/collision.h`):
+1. **Cota `projTop`.**
+   - Garantía: de ahí en adelante, todas las ranuras están libres.
+   - Sólo la sube `spawn`, el único sitio que ocupa una ranura. `Proj_update` la baja al acabar quitando las vacías del final, y `Proj_initAll`/`Proj_clearAll` la ponen a 0. Lo que se libera en otro sitio la deja alta, y sigue siendo una cota.
+   - Los bucles la leen en cada vuelta. Una bala que nace en mitad del recorrido (la holo dispara desde dentro) por encima de la cota se procesa en ese mismo frame, como antes. Como `spawn` coge la primera libre, lo vivo se queda abajo.
+   - La usan `Proj_update`, `castRay`, `Proj_anyHolo`, `Proj_holoContact`, `Proj_holoTouch`, `Proj_tickFrozen`, `Proj_triPositions` y `Proj_paraAlive`.
+2. **Cajas de descarte en `hitML`.**
+   - `Coll_boxTouchesRect` (`inc/collision.h`): la caja de la bala contra la de los centros crecida en la ventana de `Coll_circleBox`.
+   - `Snake_headBox`: las cabezas vivas ± 9. La de las arañas, `Enemy_pointBox` (metralla).
+   - Se piden al empezar el bucle. Es exacto por lo mismo que en la metralla:
+     - fuera de la caja, `Enemy_hit` y `Snake_hitHead` devuelven FALSE sin tocar nada (tampoco la máscara `ignore`);
+     - durante `Proj_update` arañas y cabezas no se mueven;
+     - las bajas sólo encogen.
+   - En estrés cuesta ~300 ciclos más por frame (las cajas, con ~1 bala que casi siempre cae dentro); con holo ahorra ~4 400.
+
+**Cifras.**
+
+`Proj_update`, ciclos por llamada (`cyc.py`):
+
+| Paso | plain | s1 |
+|---|---|---|
+| Antes | 11 843 | 33 915 |
+| Cota | 7 060 | 29 870 |
+| Cota + cajas | **7 339 (−38 %)** | **24 372 (−28 %)** |
+
+- Copia con contadores: 12 421 → 7 622 → 7 921 en plain, y 29 189 → 25 170 → 20 830 en s1.
+- `tools/measure.sh`: **565/29 → 569/29**.
+
+Arnés `g8`, 6 partidas por caso (`r_pq0.txt`, `r_pq2.txt`):
+
+| Caso | Antes | Ahora | Diferencia | Bajas por vuelta |
+|---|---|---|---|---|
+| plain | 564,0 | 569,3 | +0,9 % | iguales 6/6 |
+| sh | 464,3 | 508,0 | +9,4 % | iguales 6/6 |
+| s1 | 488,2 | 523,3 | +7,2 % | iguales 6/6 |
+| s1m | 479,2 | 518,0 | +8,1 % | iguales 6/6 |
+| k1 | 488,5 | 522,8 | +7,0 % | iguales 6/6 |
+| k1m | 446,3 | 489,5 | +9,7 % | iguales 6/6 |
+
+Dos partidas (una en cada build, caso sh) se colgaron en `mdrun.py` con BlastEm parado. Se repitieron sueltas y dieron su resultado.
+
+**Que se ve igual.**
+- Frames congelados en las vueltas 330 y 420, en plain, s1 y k1 moviéndose.
+- Tabla y captura **idénticas byte a byte** en los 6 casos (`out/bench/g8/shots/pj0_*` antes, `pj2_*` ahora).
+- Hay balas a la vista: 6-8 entradas con los tiles de las balas finas.
+
+**Siguiente paso.**
+- Con holo, lo que queda en `Proj_update` es casi todo por holo y por bala:
+  - el apuntado cada 4 frames (~2 200 ciclos por holo);
+  - `hitML` con la bala dentro de alguna caja;
+  - el `spawn` del disparo (~2 600, con `Entity_angleFrame8` y el reparto del sprite).
+- Según el perfil por etapas, lo siguiente sin desglosar es la etapa **"Jugador"** (23-26 líneas).
+
+#### Efectos (2026-11-29, decimotercera entrega): medidos; no compensa, y las arañas tampoco
+
+**Conclusión: no se ha cambiado código.** Lo que se puede quitar en `Effect_updateAll` y en `Enemy_updateAll` sin cambiar nada de lo que se ve queda muy por debajo del 1 % del frame (~1 530 ciclos).
+
+**Efectos.** Medidos con el arnés `g8` y una copia con contadores (`instr_eff.py`, `cyce.py`, 150 llamadas; plain / s1):
+
+| Qué | plain | s1 |
+|---|---|---|
+| `Effect_updateAll`, media por llamada | 7 254 (4,1 % del tiempo) | 7 562 |
+| Efectos vivos por llamada | 1,6 fogonazos + 4,7 de polvo | 2,0 + 4,6 |
+| Coste fijo (muerte, bomba, aro holo, recorrer 8 ranuras) | ~620 | ~670 |
+| Por fogonazo | ~1 180 | ~1 170 |
+| Por polvo | ~800 | ~780 |
+| Por cambio de frame del polvo (2,2 por llamada) | ~440 | ~455 |
+| `place` (por llamada) | 263 | 260 |
+
+- **Lo que cuesta, por efecto:**
+  - el `random()` de SGDK, que hay que conservar: es la secuencia de la partida;
+  - `place`: comprobar si se sale y colocarlo, unas 30 instrucciones;
+  - `sprAnimFrame` + `sprTile`.
+- Los restos por 230, 3 y 5 ya van sin `divu.w` desde la metralla. En las ventanas medidas no hubo humo AUTO ni ráfagas.
+- **`SprLook` en el fogonazo y en el cambio de frame del polvo** ahorraría unos 60 ciclos por llamada: ~250 ciclos por frame, un **0,16 %**. No compensa tocarlo.
+
+**Arañas (`Enemy_updateAll`, el siguiente de la lista).** Medido con `cyc.py`:
+- `Enemy_updateAll`: 5 074 por llamada en plain (3,1 % del tiempo) y 2 597 en s1 (1,1 %). En s1 quedan menos arañas vivas.
+- Por araña, `Entity_moveML` cuesta ~1 450 ciclos. De eso, `Fast_angle` se lleva ~450, con su `divu.w` en `ratio256`; el resto es código ya ajustado:
+  - el paso con la tabla de senos;
+  - el giro con un `muls.w`;
+  - el `% 100` de `wanderStep`, que ya sólo se recalcula al cambiar de nivel.
+- `Entity_frame8`: 160 ciclos.
+- `VStream_frame`: ~1 700 ciclos por subida, con 3 como mucho por frame (`SPIDER_DMA_WINDOW`).
+- Quitar el `divu.w` de `Fast_angle` dando exactamente el mismo ángulo necesitaría otra tabla, ya descartado en la octava entrega. Lo demás no da para un 1 %.
+
+**Perfil por etapas** (`PORT_PROF=2`, líneas de ~490 ciclos por vuelta; plain / s1):
+
+| Etapa | plain | s1 |
+|---|---|---|
+| Arañas | 1,8 | 1,9 |
+| Gusanos | 22,8 | 25,9 |
+| Jugador | 23,0 | 26,2 |
+| Proyectiles + metralla | 43,3 | 72,2 |
+| Efectos y suelo | 18,7 | 19,5 |
+| HUD | 3,7 | 3,9 |
+| Montaje de sprites | 58,9 | 69,7 |
+| VBlank (casi todo espera, novena entrega) | 81,4 | 61,2 |
+
+La línea de las arañas (1,8) no cuadra con `cyc.py` (5 074 ciclos, unas 10 líneas). No lo he investigado.
+
+**Siguiente paso propuesto** (no hecho):
+1. **La etapa "Jugador"** (`Game_update`, de `PROF_PLAYER` a `PROF_STOP`): 23-26 líneas, unos 11-13 mil ciclos, y nunca se ha desglosado. Lleva el movimiento, la recogida (`Pow_collect`, ya rebajada), el disparo, la IA de las holo, la estela y los rayos.
+2. **Los proyectiles con holo:** 72 líneas en s1, la etapa más cara después del montador. La séptima entrega quitó la librería de software, pero no se ha vuelto a medir por dentro desde entonces.
+
+#### Objetos del suelo (2026-11-29, duodécima entrega): una cota de ranuras vivas y los frames ya resueltos
+
+**Conclusión.** Lo que costaba en los objetos del suelo (`src/powerup.c`) era recorrer los pools enteros: 30 paquetes y 16 monedas, dos veces por frame (`tickItems` y `Pow_collect`), con 3-11 paquetes y ~2 monedas vivos. A eso se sumaba resolver el frame de cada sprite al vuelo.
+- `Pow_updateAll` baja un **31-39 %** y `Pow_collect` un **27-36 %**.
+- En vueltas: **+2,3 % en estrés y +4,7 a +6,2 % con holo**.
+- La partida no cambia:
+  - las bajas por vuelta son idénticas en 36/36 partidas;
+  - las tablas de sprites y las capturas salen idénticas byte a byte, también moviéndose.
+
+**Medida, antes** (arnés `g8`, `PORT_STRESS=1`; plain = estrés sin holo, s1 = 10 holo):
+
+| Qué | plain | s1 |
+|---|---|---|
+| `Pow_updateAll`, media por llamada (`cyc.py`, 150) | 8 511 | 9 647 |
+| └ `tickItems` (caducidad, subida, monedas) | 5 958 | — |
+| └ con recolocación por la sacudida / sin ella | 9 711 / 7 979 | 10 759 / 8 890 |
+| └ con latido (1 de cada 3 frames) / sin él | 11 353 / 7 418 | 13 669 / 8 127 |
+| `Pow_collect` (la nave contra lo del suelo, 1 por frame) | 5 137 | 6 166 |
+| Vivos por frame (copia con contadores, `instr_pow.py` + `cycp.py`) | 7,0 paquetes, 2,2 monedas | 11,3 paquetes, 2,1 monedas |
+| `placeCoin` / `place`, por llamada | ~600 / ~570 | — |
+
+- **Librería de software:** ninguna llamada (desensamblado). `Fast_angle` sólo corre con monedas que vuelan.
+- **Lo caro:**
+  - las ranuras vacías del final de cada pool, recorridas dos veces por frame;
+  - `sprAnimFrame` + `sprTile` (tres punteros encadenados), en cada moneda y frame y en cada paquete de cada latido.
+- **La colisión con la nave** (`Pow_collect`) era tanto como `tickItems`: ~3 % del tiempo.
+
+**Cambios** (C portable, sin ensamblador ni tiles nuevos):
+1. **Cotas `powTop` y `coinTop`.**
+   - Garantía: de la cota en adelante, todas las ranuras están libres.
+   - Sólo las suben `spawn` y `spawnCoin`. `tickItems` las baja en cada frame al último vivo + 1, y `Pow_initAll` las pone a 0 (`Pow_clearAll` también, pero hoy no lo llama nadie: al morir y al empezar partida se usa `Pow_replaceAll` y los objetos pasan a la partida siguiente con su cota, que sigue siendo válida).
+   - Una muerte en otro sitio (la recogida, el borrado) deja la cota alta, y sigue siendo una cota: nunca se salta una ranura viva.
+   - Como `spawn` coge la primera libre, lo vivo se queda abajo y la cola vacía es casi todo el pool.
+   - Se paran ahí `tickItems`, la recolocación por la sacudida, el latido, `Pow_count`, `Pow_collect`, `Pow_rayFirst` y `Pow_replaceAll`.
+   - El orden de recorrido es el mismo, así que `Pow_collect` sigue devolviendo el mismo objeto.
+   - No es el "tramo con dueño" de la décima entrega: la cota vive dentro de este módulo y nadie de fuera tiene que mantenerla.
+2. **Frames ya resueltos.**
+   - `groundLook[4][GROUND_FRAMES]` y `coinLook[ML_COIN_FRAMES]` (`SprLook`, `inc/spr.h`, de la metralla) se resuelven en `Pow_initAll`.
+   - `place`, `placeCoin` y el latido usan `sprSetLook`, que deja el sprite igual que `sprAnimFrame` + `sprTile`.
+   - La réplica (tipo 2) no aparece nunca. Si la hoja no tuviera el frame, su look se queda con el 0, que no se usaría.
+
+**Cifras.**
+
+| Qué | plain | s1 |
+|---|---|---|
+| `Pow_updateAll` | 8 511 → **5 160 (−39 %)** | 9 647 → **6 642 (−31 %)** |
+| `Pow_collect` | 5 137 → **3 266 (−36 %)** | 6 166 → **4 481 (−27 %)** |
+
+- `tools/measure.sh`: **552/29 → 565/29**.
+
+Arnés `g8`, 6 partidas por caso (`r_pb0.txt` antes, `r_pb1.txt` ahora):
+
+| Caso | Antes | Ahora | Diferencia | Bajas por vuelta |
+|---|---|---|---|---|
+| plain | 551,3 | 564,0 | +2,3 % | iguales 6/6 |
+| sh | 442,3 | 464,3 | +5,0 % | iguales 6/6 |
+| s1 | 459,7 | 488,2 | +6,2 % | iguales 6/6 |
+| s1m | 452,0 | 479,2 | +6,0 % | iguales 6/6 |
+| k1 | 466,7 | 488,5 | +4,7 % | iguales 6/6 |
+| k1m | 425,5 | 446,3 | +4,9 % | iguales 6/6 |
+
+**Que se ve igual.**
+- Frames congelados en las vueltas 330 y 420 (`mkshot.sh`), en plain, s1 y k1 moviéndose (`AUTOMOVE`).
+- Tabla de sprites y captura **idénticas byte a byte** en los 6 casos.
+- En esas tablas hay de 3 a 8 objetos del suelo.
+- En k1 moviéndose hay monedas volando (232 monedas-frame en 500 frames, contadas en la copia con contadores), así que el camino de la moneda que vuela queda cubierto.
+- No he contado paquetes recogidos subiendo: ese camino (`place` desde `tickItems`) no está comprobado aparte.
+- Capturas: `out/bench/g8/shots/pp0_*` (antes) y `pp1_*` (ahora).
+
+**Los rectángulos blancos de la build normal no son un fallo:** son las balas del WBLOCK.
+- Las dos entradas de la captura del verificador son ranuras de `projectiles`. Sus tiles son `projTile[8]` y `projTile[10]`: el WBLOCK a 0° y a 90°.
+- El dibujo es el de `oWBlock` del GML, `sBullet`: un rectángulo blanco macizo de 96×116 con borde amarillo, que a ×0,2 queda en ~19×23. Se conserva por la decisión 3 (el arte, el del GML).
+- Salen junto a las explosiones porque la bala gorda atraviesa lo que no mata.
+- *Corrección (2026-11-29, ver "Proyectiles con holo", parte A):* en MonsterLite esta bala usa `fatBullet`, y `fatBullet` es **el mismo dibujo**: `Assets/Art/sBullet.png`, el `sBullet` del GML traspuesto. Se ve igual en los dos juegos.
+
+**Siguiente paso.**
+- En los objetos del suelo ya no queda nada grande: lo que queda es por objeto vivo.
+- Por el perfil, lo siguiente sin desglosar es **`Enemy_updateAll`** (~13 400 ciclos en estrés en la octava entrega). Hay que medirlo antes.
+- En `Effect_updateAll`, los efectos FLASH y AUTO hacen `sprAnimFrame` + `sprTile` en cada frame. Con `SprLook` sería el mismo patrón de aquí, pero no lo he medido.
+
+#### Metralla (2026-11-28, undécima entrega): las preguntas de colisión, con caja de descarte
+
+**Conclusión.** Lo que costaba en `Debris_updateAll` eran las dos preguntas de colisión de cada astilla, `Enemy_hitPoint` y `Snake_hitPoint`, y casi siempre para responder que no. Ahora cada grupo da una caja una vez por frame, y la astilla que cae fuera no pregunta.
+- La metralla baja un **31-33 %**.
+- En vueltas: **+0,6 % en estrés y +3,6 a +8,8 % con holo**.
+- La partida no cambia:
+  - las bajas por vuelta son idénticas en 36/36 partidas;
+  - las tablas de sprites y las capturas salen idénticas byte a byte.
+
+**Medida, antes** (`out/bench/g8/`; builds del arnés `g8` con `det/prep.py` y `PORT_STRESS=1`; `plain` = estrés sin holo, `s1` = 10 holo que no mueren):
+
+| Qué | plain | s1 |
+|---|---|---|
+| `Debris_updateAll`, media por llamada (`cyc.py`, 150 llamadas) | 18 751 | 17 012 |
+| Astillas vivas que llegan a las preguntas, por llamada (copia con contadores, `instr_deb.py` + `cycd.py`, mismas 150 llamadas) | 9,3 | 7,2 |
+| `Enemy_hitPoint` por pregunta (`cyc.py ... SELF`, 300) | 340 | 242 |
+| `Snake_hitPoint` por pregunta | 463 (298 de 300 fuera de toda caja) | 1 095 (mediana 708, p90 2 396) |
+| Llamada vacía (ninguna astilla viva): recorrer las 32 ranuras y el `random()` | — | 2 118 |
+| `Effect_spawn` desde la metralla (dos `Audio_sfx`, PCM de XGM2) | 5 400-7 400 por llamada, pero 40 llamadas en 600 frames: 0,2 % | — |
+
+- **Las cifras de antes no son las de la octava entrega** (12 500 / 30 500): aquellas salían del otro arnés (`out/bench/prep.py`, `HOLO_N=10 HOLO_KILLABLE=0`, con las holo en otras posiciones). Aquí todo se ha medido con el arnés `g8`, antes y después; sólo se comparan cifras del mismo arnés.
+- **Librería de software:** `Debris_updateAll` no llama a `__mulsi3`, `__divsi3` ni `__modsi3` (desensamblado). `Debris_burst` sí hacía tres `divu.w`: `% 360` al empezar, y `% 922` y `% 30` en cada astilla.
+- **El resto, por astilla:** movimiento, vida (salir del campo), posición y frame suman unos 250-300 ciclos.
+- **Recorrer el pool:** 32 ranuras a ~40 ciclos cada vacía, unos 1 300 por llamada. Con 7-9 vivas de 32 no compensa una lista: la décima entrega ya lo vio con el montador.
+
+**Cambios** (C portable; sin ensamblador, VDP ni tiles nuevos):
+1. **Cajas de descarte.**
+   - `CollBox` y `Coll_boxClear/Add/HasPoint` (`inc/collision.h`), con `COLL_CIRCLE_WINDOW(reach)` = `reach − 1`. Es la ventana por eje que deja pasar `Coll_circleCircle`.
+   - `Enemy_pointBox` (`src/enemy.c`): los centros vivos ± 8.
+   - `Snake_pointBox` (`src/snake.c`): por gusano vivo, la cabeza ± 9 y la caja de descarte de los eslabones, la misma que mira `Snake_hitPoint`, aunque vaya con retraso.
+   - Se piden al empezar `Debris_updateAll`.
+   - Es exacto porque:
+     - fuera de la caja las dos funciones devuelven FALSE sin tocar nada;
+     - durante el barrido nadie nace ni se mueve: `blowUp` sólo crea efectos y suena;
+     - las bajas sólo encogen lo que la caja envuelve.
+   - Preguntas por llamada: a las arañas, de 9,3 a 0,15 (`plain`) y de 7,2 a 0,02 (`s1`); a los gusanos, de 9,3 a 2,1 y de 7,2 a 1,5.
+2. **`hitShard` aparte** (`src/debris.c`, `NO_INLINE`). Las preguntas y sus consecuencias, en el mismo orden de antes. Devuelve el resultado (`SHARD_MISS/HIT/KILL/KILL_SNAKE`) en vez de sumar a través de punteros. Ver "Probado y descartado".
+3. **Frame de la astilla ya resuelto.**
+   - `SprLook`, `sprLookInit` y `sprSetLook` (`inc/spr.h`) hacen lo mismo que `sprAnimFrame` + `sprTile`, con el mismo caso especial del tamaño que `sprSetFrame`.
+   - Las 8 combinaciones de color y tamaño se resuelven en `Debris_initAll`, en el orden de los bits del sorteo: el índice es `roll & 7`.
+   - La cámara de la sacudida se suma una vez por frame (`sprBiasX/Y` + `sprPosBias`), no por astilla.
+4. **Restos sin `divu.w`.** `umod3/5/30/230/360/922` (`inc/fastmath.h`): `x / d` con un `mulu.w`.
+   - Las constantes salen de `tools/udivconst.py`, que las comprueba para los 65 536 valores. Comprobado también en C nativo con el código del `.h`: 0 diferencias.
+   - Quien las usa fija su constante con `_Static_assert`.
+   - En `Debris_burst`: velocidad (`% 922`), paso del abanico (`% 30`) y ángulo inicial (`% 360`). El `deg % 360` de dentro del bucle no hacía nada (allí `deg` < 360 siempre) y se ha quitado.
+   - En `Effect_updateWorld` y `spawnAt`: `% EFFECT_T_STEP` (230), `% EXPL_DUST_SIZES` (3) y `% EXPL_DUST_FRAMES` (5).
+   - Las llamadas a `random()` son las mismas y en el mismo orden.
+
+**Probado y descartado: las preguntas en línea dentro del bucle**, la primera versión del cambio 1.
+- Las cajas en variables locales y las preguntas dentro del bucle dejaban a GCC sin registros. El puntero a la astilla iba a la pila, y cada ranura vacía pasó de ~40 a ~90 ciclos.
+- La llamada sin astillas vivas subió de 2 118 a 5 024. Con eso, el cambio 1 sólo bajaba la metralla un 17-21 %.
+- Con `hitShard` aparte y devolviendo el resultado por valor, el bucle vuelve a ir entero en registros.
+
+**Cifras.**
+
+`Debris_updateAll`, ciclos por llamada (`cyc.py`, las mismas 150 llamadas desde el frame 303):
+
+| Paso | plain | s1 |
+|---|---|---|
+| Antes | 18 751 | 17 012 |
+| Cajas, preguntas en línea (descartado) | 14 745 | 14 145 |
+| Final | **12 575 (−33 %)** | **11 789 (−31 %)** |
+
+- `Effect_updateAll`: 7 092 → 7 043 y 7 504 → 7 440. Lo que cuesta allí no son los restos.
+- `tools/measure.sh`: **549/29 → 552/29**.
+
+Arnés `g8`, 6 partidas por caso (`r_mb0.txt` antes, `r_mb3.txt` ahora; `cmp.py mb0 mb3`):
+
+| Caso | Antes | Ahora | Diferencia | Bajas por vuelta |
+|---|---|---|---|---|
+| Estrés sin holo (`plain`) | 547,8 | 551,3 | +0,6 % | iguales 6/6 |
+| `PORT_STRESS_HOLO`, quieta (`sh`) | 411,5 | 442,3 | +7,5 % | iguales 6/6 |
+| s1, quieta | 443,8 | 459,7 | +3,6 % | iguales 6/6 |
+| s1, moviéndose | 415,3 | 452,0 | +8,8 % | iguales 6/6 |
+| k1 (holo que mueren), quieta | 441,7 | 466,7 | +5,7 % | iguales 6/6 |
+| k1, moviéndose | 408,2 | 425,5 | +4,2 % | iguales 6/6 |
+
+Hay más bajas en los mismos 600 frames porque se dan más vueltas; la secuencia, vuelta a vuelta, es la misma.
+
+**Que se ve igual.**
+- Builds del arnés congeladas en la vuelta 330 y en la 420: el juego deja de actualizar y la pantalla se queda con esa tabla (`mkshot.sh`).
+- Casos `plain` y `s1`, antes y después.
+- La tabla de sprites del VDP (`vs`) y la captura salen **idénticas byte a byte** en los 4 casos.
+- Las 4 tienen astillas a la vista: de 2 a 7 entradas con los tiles de `debrisTile`.
+- Capturas en `out/bench/g8/shots/`: `sh0_*` antes y `sh3_*` ahora.
+
+**Siguiente paso.**
+- En la metralla queda:
+  - el gusano con la astilla dentro de su caja: 1,5-2,1 preguntas por llamada, a ~800-1 800 ciclos cada una, por los 12 eslabones;
+  - pedir las cajas cuando no hay astillas: ~1 600 ciclos, que se ahorrarían pidiéndolas con la primera astilla que llegue a preguntar;
+  - recorrer las ranuras vacías.
+  
+  Cada cosa es menos del 1 % del frame.
+- `Effect_spawn` cuesta 5-7 mil ciclos por las dos `Audio_sfx`, pero es raro (0,2 %). Bajarlo es cosa del sonido.
+- `Pow_updateAll` (~8 500-9 600 por llamada en este arnés) no tiene nada barato y evidente. Las monedas que vuelan llaman a `Fast_angle` en cada frame, y la recolocación por la sacudida pasa por todos los paquetes. Es el siguiente de la lista, pero hay que medirlo antes.
+
+#### Décima entrega (2026-11-27): el montador de la tabla de sprites, medido; la lista de vivas no compensa
+
+**Conclusión.**
+- Lo que cuesta del montador es **escribir las entradas que se ven**, no recorrer las aparcadas.
+- La lista de ranuras vivas (tramos con dueño) quitó ~1 600 ciclos y **no movió las vueltas** (de −0,9 % a +0,4 %), así que está revertida.
+- Queda un arreglo pequeño: el reparto de la comprobación de franjas llamaba a `__mulsi3`.
+
+**Medida** (`cyc.py`, mediana de ciclos por vuelta; estrés sin holo / 10 holo activas):
+
+| Parte de `Spr_flush` | Estrés | 10 holo |
+|---|---|---|
+| `Spr_flush` entero | 27 000 | 34 600 |
+| `Spr_build` (recorrer el pool y escribir la tabla) | 19 400 | 24 400 |
+| `Spr_bandAdd` (franjas, un cuarto de la tabla por frame) | 4 300 | 6 100 |
+| `Beam_linesFlush` (líneas holo) | 250 | 820 (p90: 2 540) |
+| `DMA_queueDmaFast` | ~820 | 820 |
+| Resto (rotación, `Spr_bandOver` uno de cada 4 frames, `__mulsi3`) | ~2 300 | ~2 500 |
+
+- Se recorren 243 ranuras de 276: la cola de los rayos ya se salta.
+- Se ven 50 entradas en estrés y 64-68 con 10 holo.
+- Mapa de lo aparcado, en una vuelta: ~190 aparcadas, en tramos largos (proyectiles, astillas, efectos, paquetes).
+- De estrés a 10 holo, `Spr_build` sube ~5 000 ciclos con 16 entradas más a la vista: ~300 ciclos medidos por entrada visible. Una aparcada cuesta 34 en el papel.
+
+**Probado y revertido: tramos con dueño.**
+- Qué era: los 56 proyectiles (`spawn` coge la libre más baja; la viva más alta + 1 la mantenían `spawn` y `hide`) y las 32 astillas (la colocada más alta, en `Debris_updateAll`) decían hasta dónde había algo a la vista. El montador recorría el pool por trozos (en C y en ensamblador) y se saltaba el resto.
+- Comprobación: la tabla salió **idéntica** a la del pool entero en 5 600 frames (0 diferencias), en la normal y con `PORT_NO_ASM`. El arnés comparaba frame a frame con un montaje de referencia (`out/bench/g8/prepchk.py` y `runchk.py`).
+- Resultado: `Spr_build` bajó de 24 400 a 22 800 con 10 holo. En vueltas, de −0,9 % a +0,4 % en los 9 casos.
+- No compensa el contrato nuevo que pone a los módulos, así que se revirtió.
+
+**Lo que queda (cambio sin efecto visible):** en `Spr_flush`, el cuarto de tabla de la comprobación de franjas se calculaba con `nrCycle * q` en `int`, que llamaba a `__mulsi3`. Ahora es un producto de 16×16. `nrCycle` ≤ 80 y `q` ≤ 4, así que da lo mismo.
+
+**Cifras:**
+- `tools/measure.sh`: **564/28**, igual que antes de esta entrega.
+- Arnés `g8`, 2 partidas por caso, antes → ahora:
+  - estrés: 563,0 → 564,0;
+  - s1: 454,0 → 456,5;
+  - k1 moviéndose: 384,3 → 384,5.
+- Bajas por vuelta idénticas a HEAD `aa88097`.
+
+**Qué haría falta para bajar de verdad el montador:**
+- Cada entrada visible hay que escribirla cada frame, porque casi todo se mueve.
+- El suelo de ~70 entradas por ~120 ciclos sólo baja **con menos sprites**: pasar a tiles de plano lo que no se mueve (los paquetes del suelo ya lo son; quedarían la estela y las monedas). Eso es un cambio visual y lo tiene que decidir el usuario.
+- O **con una comprobación de franjas más barata**. Por ejemplo, contar sólo sprites por franja y no celdas, que es otra regla de rotación y se vería en el parpadeo.
+
+#### Novena entrega (2026-11-27): VBlank/DMA medido por dentro; no compensa (paso 4 del plan de 50 fps)
+
+**Conclusión: no se ha cambiado código.** El VBlank no es caro. Las 53-82 líneas por vuelta que el perfil `PORT_PROF=2` apunta a "VBlank" son casi todas **espera** al retrazado, no trabajo.
+
+`SYS_doVBlankProcess` empieza con `VDP_waitVBlank`:
+- si el frame acaba antes, espera lo que falta;
+- si el frame se pasa, espera al VBlank siguiente, un frame casi entero.
+
+Esa espera es la consecuencia de las vueltas perdidas, no la causa. Lo que el VBlank hace de verdad cabe en unos 3-4 mil ciclos.
+
+**Medida** (arnés `g8`, contadores puestos sólo en una copia, `out/bench/g8/srcv` y `vq.py`; 600 frames de partida):
+
+| Qué | Estrés sin holo | s1 (10 holo) |
+|---|---|---|
+| Vueltas en los 600 frames | 563 | 450 |
+| Transferencias de la cola de DMA por frame | 3,7 | 2,7 |
+| Bytes por frame (media) | 722 | 738 |
+| Máximo de un frame | 1 962 bytes | 1 984 bytes |
+| Frames con más de 4 KB | 0 | 0 |
+| Frames en que el VBlank acaba ya en pantalla visible | 0 | 0 |
+
+- `DMA_flushQueue` (`cyc.py`, estrés): mediana 2 790 ciclos, percentil 90 de 4 140, el **1,8 %** del tiempo. Incluye el 68000 parado mientras el VDP copia y la protección del bus del Z80 que pone SGDK.
+- Del resto del VBlank:
+  - el scroll de la sacudida sólo se encola cuando cambia (`src/shake.c`);
+  - las paletas sólo en la bomba, la muerte y el menú;
+  - XGM2 no hace nada en la interrupción de VBlank salvo en fundidos (`vintFadeProcess`).
+- **Conclusión:** la transferencia cabe de sobra en las ~73 líneas del VBlank PAL. Nunca se desborda a la pantalla visible y no se repite nada.
+  - La tabla de sprites ya sube sólo las entradas usadas (`Spr_flush`, `len`).
+  - Las arañas ya van limitadas a 3 subidas por frame (`SPIDER_DMA_WINDOW`).
+  - Quitar todo el DMA daría como mucho un 2 %.
+- Lo que el Z80 quita al 68000 al leer las muestras por el bus no se puede bajar sin bajar la calidad del sonido (6,65 kHz, decisión del usuario).
+
+**Lo que sí pesa** (`cyc.py`, ciclos por vuelta, estrés / 10 holo):
+- **`Spr_flush`** (el montaje de la tabla de sprites): mediana **27 000** en estrés, el **15-17 %** del frame. Es la partida más grande que queda.
+- `Debris_updateAll`: 12 500 / 30 500.
+- `Pow_updateAll`: 13 700 / 10 800.
+- `Effect_updateAll`: 9 000 / 8 900.
+
+**Siguiente paso propuesto:** volver al montador (`Spr_flush`/`Spr_build`, `src/spr.c` y `src/spr_a.s`). Después, averiguar qué cuesta en `Debris_updateAll` con 10 holo: no es la colisión contra las arañas (octava entrega).
+
+#### Octava entrega (2026-11-27): los gusanos (paso 3 del plan de 50 fps)
+
+Se ha medido primero y sólo se han hecho los cambios que dan exactamente el mismo resultado. Cumple lo pedido:
+- la longitud (12 y 10 partes), el `stepdelay`, la IA y los topes no cambian;
+- la secuencia de bajas por vuelta es idéntica a HEAD `aa88097` en las 54 partidas del arnés `g8`.
+
+**Medida.** `cyc.py` con las builds de estrés (sin holo y con 10 holo que no mueren), desde que se pulsa START:
+
+| Etapa | Estrés sin holo (ciclos/vuelta) | 10 holo (ciclos/vuelta) |
+|---|---|---|
+| `Snake_updateAll` | — | 30 400 (mediana 23 000) |
+| `Debris_updateAll` | 12 500 | 30 500 |
+| `Proj_update` | 9 000 | 31 400 |
+| `Pow_updateAll` | 13 700 | 10 800 |
+| `Enemy_updateAll` | 13 400 | 4 600 |
+| `Effect_updateAll` | 9 000 | 8 900 |
+
+- En el estrés sin holo, la medida de `Snake_updateAll` no se pudo sacar: BlastEm se colgó.
+- Dentro del gusano, lo que se llama desde fuera cuesta poco: `Entity_moveML` 1 400 ciclos, `Entity_frame32` 280 y `VStream_frame` ~100, o ~1 600 cuando sube. El resto (~5 000 por gusano) era del propio bucle.
+- **El grueso era el agujero bajo la cabeza:** seis `Hole_x`/`Hole_y` por gusano y frame. Cada uno es una llamada con un `divu.w` por el `% HOLE_COUNT`, ~200 ciclos: ~7 000 ciclos por frame con tres gusanos.
+- Perfil por etapas (`PORT_PROF=2`, líneas de 490 ciclos por vuelta, ya con el agujero arreglado), estrés / s1:
+  - gusanos: 32 / 22;
+  - proyectiles con metralla: 39 / 78;
+  - montaje de sprites: 61 / 69;
+  - VBlank: 82 / 53;
+  - jugador: 25 / 30.
+- Dentro del gusano: IA 9 / 7, migas y caja 5 / 4, cabeza 8 / 5, eslabones 9 / 7.
+
+**Cambios** (C, sin ensamblador ni llamadas al VDP; el resultado es el mismo):
+1. **`Hole_posX`/`Hole_posY`** (`inc/hole.h`, `src/hole.c`): las tablas de centros en píxeles, que antes eran estáticas, se exportan. `Snake_updateAll` las lee directamente en vez de `F2I(Hole_x(h))`, que da el mismo valor porque `FIX16(x) >> 6 == x`.
+2. **`Entity_angleFrame32`** (`src/entity.c`): `v / 720` pasa a `(v * 11651) >> 23`, con un `mulu.w` en lugar del `divu.w`. Comprobado valor a valor de 0 a 23 399; el rango real va de 360 a 23 399.
+3. **Cola del gusano** (`src/snake.c`): `oCu1` y `oCu2` se miran entre sí. Antes eran dos `Fast_angle`; ahora es uno, y el segundo ángulo es el primero más 180°.
+   - Repasado caso por caso con el código de `Fast_angle`: B→A es A→B + 180° (módulo 360) en todos los signos y ejes.
+   - Única excepción: los dos en el mismo punto, que da 0 en los dos sentidos. Ese caso va aparte.
+   - Sólo afecta al dibujo, y el frame es el mismo.
+   - **Corrección del verificador:** sumar `FIX16(180)` en `fix16` (s16) se desbordaba con `a1` por encima de ~332° (21247), y `oCu2` salía con un frame erróneo (65 de 1088 vectores con |dx|,|dy| ≤ 16). Ahora se resta 180° cuando `a1 >= 180°`: 0 diferencias frente a HEAD en el recorrido completo de dx,dy entre −511 y 511.
+4. **Regla de nivel** (`Game_levelUpgrade`, `src/game.c`): el umbral `g_factorLevel * (g_level + 1)` hacía un `__mulsi3` en cada frame. Ahora se guarda en `levelNext` y sólo se recalcula al subir de nivel y al empezar la partida, que son los únicos sitios donde cambian `g_level` y `g_factorLevel`.
+
+**Probado y descartado:** una rejilla de arañas por columnas y filas de 32 px con máscaras de bits, que conservaba el orden de la lista, para la metralla (`Enemy_hitPoint`). En el arnés salió **peor**: −0,5 % en estrés y −2,5 % en s1. Mantenerla en cada `liveRebuild` y `liveKill` cuesta más de lo que ahorra. Revertida.
+
+**Cifras.** `tools/measure.sh`: 540/25 en HEAD, 557/26 en la séptima entrega y **564/28** ahora. Arnés `g8` (6 partidas por caso; las bajas por vuelta, idénticas a HEAD en 54/54):
+
+| Caso | HEAD | Séptima | Ahora | Frente a HEAD |
+|---|---|---|---|---|
+| Estrés sin holo | 540,7 | 556,3 | 562,8 | +4,1 % |
+| s1, quieta | 401,0 | 426,2 | 454,0 | +13,2 % |
+| s1, moviéndose | 358,2 | 377,8 | 398,5 | +11,3 % |
+| s2, quieta | 384,2 | 428,5 | 461,7 | +20,2 % |
+| s2, moviéndose | 364,0 | 384,7 | 410,0 | +12,6 % |
+| k1, quieta | 390,2 | 412,3 | 439,8 | +12,7 % |
+| k1, moviéndose | 350,8 | 369,5 | 384,0 | +9,5 % |
+| PORT_STRESS_HOLO, quieta | 364,8 | 374,5 | 384,8 | +5,5 % |
+| PORT_STRESS_HOLO, moviéndose | 339,2 | 348,5 | 359,2 | +5,9 % |
+
+**Lo que queda en el gusano:**
+- La IA (`Entity_moveML`, 1 400 ciclos) es la misma que la de las arañas. Lo caro es `Fast_angle`, con un `divu.w` que sólo se podría quitar con otra tabla y que tiene que dar exactamente el mismo ángulo.
+- La colocación de los eslabones ya sólo corre cuando hay miga nueva. El ensamblador que proponía el plan para ese bucle no compensa.
+
+**Siguiente paso, por lo medido:**
+1. **VBlank/DMA:** 53-82 líneas por vuelta, la etapa más cara.
+2. **El montaje de la tabla de sprites:** 61-69 líneas.
+3. **La metralla con 10 holo:** `Debris_updateAll`, 30 000 ciclos. No es la colisión contra las arañas (la rejilla no ayudó); falta medir qué es.
+
+#### Séptima entrega (2026-11-27): la rejilla de colisiones no compensa; dos cálculos con la librería de software
+
+Paso 2 del plan de 50 fps. Primero se midió cuánto de los proyectiles es colisión. La rejilla no compensa, así que no se ha hecho. Al medir salieron dos funciones que llamaban a la multiplicación y la división de 32 bits de libgcc, y esas sí se han arreglado. La partida no cambia: la secuencia de bajas por vuelta es idéntica a la de HEAD en las 54 partidas del arnés.
+
+**Medida (ciclos del 68000, depurador de BlastEm, `out/bench/cyc.py`, entrada a salida de cada llamada).** Builds del arnés con `PORT_STRESS=1`: la normal (`c_plain`) y otra con 10 holo activas que no mueren (`c_h10`, `HOLO_N=10 HOLO_KILLABLE=0`). El % es del tiempo total de la emulación entre la primera y la última parada.
+
+| Qué | Mediana por llamada | Llamadas por vuelta | % del tiempo, con 10 holo | % del tiempo, estrés sin holo |
+|---|---|---|---|---|
+| `Proj_update` entero | 33 800 (10 holo) / 7 200 (estrés) | 1 | 11,1 | 3,4 |
+| `hitML` (bala de MonsterLite contra todo, con los efectos del impacto) | 1 880 | ~3 con 10 holo; ~0,4 sin holo | 3,3 | 1,4 |
+| `Enemy_hit` (8 arañas) | 450 | igual que `hitML` | 0,56 | 0,11 |
+| `Snake_hitHead` (3 cabezas) | 580 | igual que `hitML` | 1,0 | 0,48 |
+| `Snake_closestHead` (apuntado de holo, nave y bola) | **2 070** | ~3 | 1,5 (desde `Proj_update`) | 1,3 (desde `Game_update`) |
+| `Entity_angleFrame8` (rotación de 8 de araña, cola, holo y bala) | **740** | ~20 | 1,6 | 1,6 |
+
+Por qué no la rejilla:
+- Lo que la rejilla quita es `Enemy_hit` más `Snake_hitHead`: como mucho un 1,6 % con 10 holo y un 0,6 % en estrés, no el 12-15 % que estimaba el plan.
+- Hay pocas balas vivas: ~3 por vuelta con 10 holo, porque cada holo dispara cada 33 frames y la bala sale pronto de pantalla. Con 8 arañas y 3 cabezas, la lista compacta (`liveX`/`liveY`) ya descarta cada enemigo en ~50 ciclos.
+- Mantenerla costaría entre 300 y 600 ciclos por vuelta (rehacerla en `liveRebuild` y en cada `liveKill`), y habría que guardar el orden de la lista para no cambiar las bajas. La ganancia neta quedaría por debajo del 1 %.
+- Diseño que se dejó pensado, por si algún día hay muchas más balas: máscara de bits por columna y por fila de 32 px (bit = índice en la lista de vivos). Los candidatos son el OR de las columnas tocadas AND el OR de las filas, y se recorren del bit más bajo al más alto, así que el primer acierto es el mismo que con la lista. Al matar, se mueve el bit del último al hueco, como `liveKill`.
+
+**Lo que se ha cambiado (sin efecto en la partida):**
+1. `Snake_closestHead` (`src/snake.c`): las diferencias iban en `s32`, así que cada distancia llamaba dos veces a `__mulsi3`, seis por llamada. Ahora van en `s16` con producto de 16×16 (`muls.w`), como ya hacían `Enemy_closest` y `Snake_closest`. Las posiciones salen de un `fix16` (−512..511 px), así que la diferencia cabe en 16 bits y la distancia es la misma.
+2. `Entity_angleFrame8` (`src/entity.c`): `(grados + 22) / 45` era una división de `int` y llamaba a `__divsi3`. El dividendo va de 22 a 381 (`fnorm` deja el ángulo en [0, 360)), y en ese rango `v / 45 == (v * 1457) >> 16` exactamente: comprobado valor a valor, de 0 a 381. Ahora es un `mulu.w`. Con `u16 / 45` el compilador ponía un `divs.w`, que también daría lo mismo pero cuesta ~160 ciclos.
+
+Las dos son C portable, sin ensamblador ni llamadas al VDP. Después del cambio, en `Game_update` sólo quedan llamadas a la librería de software en la regla de nivel (`g_score`/`g_factorLevel`), unas pocas por vuelta. El resto del frame no tiene ninguna.
+
+**Cifras.** `tools/measure.sh`: **540/25 → 557/26** (HEAD `aa88097` frente al árbol). Una baja más porque hay más vueltas en los mismos 600 frames; la secuencia es la misma. Arnés determinista (`out/bench/g8/`: `det/prep.py` con `-DAUTOMOVE` en los casos "moviéndose"; seis partidas por build, desfases 0-67; HEAD sacado con `git archive` más los `.wav`, que no están en git):
+
+| Caso | HEAD | Ahora | Diferencia | Secuencia de bajas por vuelta |
+|---|---|---|---|---|
+| Estrés sin holo | 540,7 | 556,3 | +2,9 % | igual 6/6 |
+| s1, quieta | 401,0 | 426,2 | +6,3 % | igual 6/6 |
+| s1, moviéndose | 358,2 | 377,8 | +5,5 % | igual 6/6 |
+| s2 (fila horizontal), quieta | 384,2 | 428,5 | +11,5 % | igual 6/6 |
+| s2, moviéndose | 364,0 | 384,7 | +5,7 % | igual 6/6 |
+| k1 (holo que mueren), quieta | 390,2 | 412,3 | +5,7 % | igual 6/6 |
+| k1, moviéndose | 350,8 | 369,5 | +5,3 % | igual 6/6 |
+| PORT_STRESS_HOLO, quieta | 364,8 | 374,5 | +2,6 % | igual 6/6 |
+| PORT_STRESS_HOLO, moviéndose | 339,2 | 348,5 | +2,8 % | igual 6/6 |
+
+"Igual" quiere decir que la vuelta de cada baja (`g_killLoop`, relativa a la vuelta en que se pulsa START) coincide hasta la última vuelta que completan las dos builds. La única diferencia vista fue una baja en la vuelta exacta en que acaba la medida, que HEAD ya cuenta en `g_kills` pero aún no ha apuntado en `g_killLoop`. Las cifras de HEAD repiten las de la sexta entrega (401,0, 358,2, 384,2...), así que el arnés no ha cambiado.
+
+**Siguiente paso propuesto** (el orden del plan, corregido con lo medido):
+- **Gusanos:** colocación de eslabones y migas. En el plan, 9-18 %.
+- **VBlank/DMA:** 17-21 %, sin medir por dentro.
+- **La regla de nivel en `Game_update`:** recalcularla sólo cuando cambia la puntuación, que es barato.
+- **Proyectiles:** no queda ninguna partida grande. Las llamadas que quedan son el apuntado de cada holo (`Fast_angle` ~510 ciclos) y el `spawn` de la bala (~3 400 ciclos, una vez cada 33 frames por holo).
+
 #### Sexta entrega (2026-11-27): la bomba a la mitad, arreglos de la verificación, C para todo el ensamblador y arquitectura portable
 
 Tras la verificación de la quinta, con decisiones nuevas del usuario. Entregada por pasos (cada uno compila y está documentado).
@@ -3291,6 +3880,8 @@ Objetivo: 600 vueltas de 600 en `PORT_STRESS` (hoy 486) y con 10 holo (hoy 359 q
 
 Sin tocar el juego (las filas con "No") se llega, sumando las estimaciones bajas, a ~30 % en estrés, suficiente para 600 de 600, y a ~35-40 % con 10 holo, en el límite. Si no basta, lo siguiente tocaría el juego (sonido a media velocidad, IA cada 2 frames) o los topes (no se cambian sin el usuario). Orden propuesto: montador de sprites, rejilla de colisiones, gusanos en ensamblador, y medir después de cada paso con `tools/measure.sh` y el perfil.
 
+**Medido en la séptima entrega (2026-11-27):** la fila "Proyectiles" sobreestimaba la colisión. Las balas contra los enemigos son ≤1,6 % del tiempo con 10 holo y ≤0,6 % en estrés, así que la rejilla no se hace. Lo que pesaba eran dos llamadas a la librería de software (`Snake_closestHead`, `Entity_angleFrame8`), ya corregidas: +2,9 % en estrés y +2,6 a +11,5 % con 10 holo. Ver "Séptima entrega".
+
 #### Tercera entrega (2026-11-22): las líneas holo sin coste, y la explosión de la muerte
 
 **1. Las líneas a las naves holo no deben notarse en el rendimiento (petición del usuario).**
@@ -3390,10 +3981,378 @@ Las cinco son módulos de MilkyTracker de 8 canales (5 en uso), un patrón de ve
 **Recomendación (ya sin efecto: estudio descartado): c), y a) si se quiere más.** Las pistas ya son batería muestreada más ondas cuadradas: con Furnace se pasan casi tal cual a batería en el canal DAC/PCM del XGM2 y melodía en el PSG, pesan menos de 100 KB las cinco, no tocan el bus del 68000 más que la batería y dejan a mano `XGM2_fadeOutAndStop` para la muerte y `XGM2_pause`/`setMusicTempo` para el tiempo parado. Encaja con el reparto de canales de este bloque: el canal 1 queda para la batería de la música y los efectos siguen en el 2 y el 3. La b) es la única automática y la más fiel, pero cuesta 1,75 MB y un canal PCM sonando siempre, que en el caso peor se nota. Antes de empezar hay que decidir con el usuario: quién arregla las pistas en Furnace; si `musMenu` (del GML) se sustituye por la pista al azar del menú, como en MonsterLite; y si el tono que baja al parar el tiempo puede ser una pausa.
 
 
+### Los rayos se ven (2026-11-27)
+
+**Qué pasaba.** Los rayos (power-up DELAYED RAYS, bloque 7) estaban
+implementados, pero no se veían: eran 3 puntos de 2x2 por rayo (vértices 2, 4
+y 6), en la cola del pool de sprites. Tres píxeles dobles separados ~40 px,
+azules sobre el fondo verde oscuro, no se leen como una línea; y con la arena
+llena el montador cortaba en 80 entradas y los puntos, que eran lo último del
+pool, caían. Medido en el arnés (`PORT_STRESS`, arena llena, 7 rayos): 80
+entradas de 80, 21 de ellas puntos de rayo, y en la captura sólo unos puntos
+sueltos.
+
+**MonsterLite** (`S/RayoScr.cs:26-60`, `P/Bullets/Rayo.prefab`,
+`Art/Laser.mat`; leído con UnityPy):
+
+- Un `Rayo` por araña y por cabeza (`S/triggerSplashBomb.cs:23-45`), con
+  `timer = timerRays` (30 [prefab player]).
+- `Update`: si el objetivo vive, `LineRenderer` de 9 posiciones: la 0 en la
+  nave (`player.transform.localPosition`, la de ahora), la 8 en el objetivo y
+  la i (1-7) en `Lerp(nave, objetivo, i / 8)` más `Random.Range(-0.4, 0.4)` u
+  por eje (±8 px). Si el objetivo ha muerto no toca la línea: se queda quieta.
+- Ancho `startWidth` = `endWidth` = 0,02 u [prefab] = 0,4 px: una línea de un
+  píxel de pantalla o menos. `m_UseWorldSpace` sí.
+- Color: el código pone `lr.material.color = new Color(Random.Range(100, 255),
+  ...)` en los cuatro canales: `Random.Range(int, int)` da enteros de 100 a 254
+  donde `Color` espera 0-1, así que todos los canales se saturan. El material
+  (`Laser.mat`: `_Color` (0,42, 1, 0), `_TintColor` (0,33, 1, 0, 0,5)) usa el
+  shader interno 200 de `unity_builtin_extra`, que no he podido identificar
+  con certeza. Si es `Particles/Additive` (tiene `_TintColor` e `_InvFade`, que
+  son suyas), el `_Color` del código no se usa y la línea sale **verde**: los
+  colores de vértice del prefab, (70, 255, 0) y (73, 255, 0), por
+  `_TintColor`, sumados al fondo. Si es un shader que usa `_Color`, sale
+  **blanca**. Ninguno de los dos casos es "un color al azar", que es lo que
+  decía esta auditoría. **Sin confirmar: pregunta para el usuario** (ver
+  abajo).
+
+**El GML** (`objects/oRay/Draw_0.gml`): `choose(c_blue, c_yellow, c_silver)`
+por frame y tres `draw_curve` de la nave a cada objetivo. De ahí salían los
+colores del port.
+
+**Cómo se dibuja ahora.**
+
+- Cada rayo, sus **8 trozos**, con los mismos tramos de puntos que las líneas
+  a las holo (`res/sprite/lineseg.png`, 7 direcciones con volteo): **ni un
+  tile más**. Un trozo mide de 0 a ~70 px (L / 8 más el ruido), y la tabla de
+  las líneas, pensada para líneas largas, no pone ningún tramo si la línea es
+  más corta que uno (15-30 px). Así que hay tabla propia,
+  `res/rayseg_tab.h`, de `tools/ml_rayseg.py` (reproducible: `python3
+  tools/ml_rayseg.py`): para |dx|, |dy| en pasos de 4 px hasta 63, de 0 a 3
+  tramos centrados en el trozo, con medio tramo (16x8 u 8x16, los 5 primeros
+  puntos del de 32) en horizontal y vertical para no pasarse el doble en los
+  trozos cortos. 256 celdas, 612 tramos, 10,3 KB de ROM.
+- **Fuera del pool de sprites**, como las líneas a las holo desde la quinta
+  entrega del bloque 12: `Beam_raysFlush` copia sus entradas ya montadas en
+  la tabla del VDP **detrás de las del juego** (entradas n a n + r - 1) y
+  delante de las líneas (que reciben n + r). El juego no pierde nunca un
+  sprite por los rayos: ni de la tabla (sólo usan las que el juego deja
+  libres) ni de una línea de pantalla llena, porque van detrás en la lista y
+  lo que el VDP deja de pintar es de ellos. No cuentan para la rotación por
+  franjas. Los 33 puntos salen del pool: 276 ranuras repartidas pasan a 243.
+- **Lo caliente, en ensamblador** (`src/beam_ray_a.s`, `Beam_rayDraw`; la
+  versión en C sigue en `src/beam.c` con `PORT_NO_ASM=1`). Comprobado que las
+  dos dan lo mismo: un arnés (`out/bench/rays/mkcheck.sh`) llama a las dos con
+  la misma entrada en cada rayo y compara las entradas: 0 diferencias en 24
+  rayos con la arena llena y 24 con pocos (y 69 y 75 con una versión
+  anterior).
+- **Un rayo rehecho por frame**, y se enseñan los 3 últimos rehechos
+  (`BEAM_RAYS_SHOWN`): ver el coste.
+- **El ruido**, de una tabla de 256 valores enteros de -8 a 8 sorteada al
+  arrancar, con un generador propio del dibujo: los rayos ya no llaman al
+  `random()` de SGDK, que es el de la partida. Antes cada punto gastaba tres.
+- **Color** (hasta la decisión del usuario del 2026-11-27, ver abajo): el azul de los tramos (índice 5 de PAL1) o la plata de `dot.png`
+  (`spritePalette[11]`, 0x0CCC) puesta en el índice 5 de PAL0, que no usaba
+  nadie (la fuente usa el 15, el HUD el 12, 13 y 14): los mismos tiles con dos
+  paletas. Uno de los dos al azar por rayo cada vez que se rehace.
+- **No se ven durante la congelación** del toque (5 frames): el `Sleep(100)`
+  de MonsterLite va antes de crear los rayos (`S/playerMovement.cs:213-215`),
+  así que la imagen congelada es la de antes, sin rayos. El port los
+  enseñaba ya congelados (`Beam_raysDefer`). Además así el frame del toque,
+  el más cargado (sonido, logro, rayos nuevos), no los dibuja.
+
+**Coste** (arnés `out/bench/rays`: el determinista de `out/bench/det`,
+`PORT_STRESS=1`, el power-up debajo de la nave con `-DRAYS_AT=60`; "pocos" es
+`-DLIGHT -DFEW=3`, 3 arañas y ningún gusano ni paquete; líneas de 490 ciclos
+medidas con el contador de línea del VDP alrededor de `updateRays` y de
+`Beam_raysFlush`, media y máximo de los 25 frames con rayos):
+
+| | pocos (3 rayos) | arena llena (7) | llena, moviéndose (6) | 10 holo (10) |
+|---|---|---|---|---|
+| Antes: 3 puntos por rayo | 29,2 / 30 | 64,4 / 67 | 55,1 / 58 | — |
+| Tramos, todos los rayos cada frame, en C | 54,6 / 57 | 59,9 / 85 | — | — |
+| Lo mismo en ensamblador | 38,7 / 41 | 33,6 / 56 | — | — |
+| **Un rayo por frame, 3 a la vista** | **13,4 / 15** | **13,6 / 15** | **12,5 / 15** | **12,7 / 15** |
+| `Beam_raysFlush` (la copia) | 5,8 / 7 | 5,6 / 6 | 5,4 / 8 | 0 en esta partida (*) |
+
+(*) Depende del caso: en esta partida el juego llenaba la tabla y los rayos
+no entraban nunca. En la verificación, forzando rayos cada 70 frames con
+`PORT_STRESS_HOLO`, entraron en 55 de 491 frames, y en 36 de esos 55 las
+líneas a las holo se quedaron sin ninguna entrada (de 10,7 a 2,5 entradas de
+media): ver la divergencia de las líneas, abajo.
+
+En C, un trozo costaba ~1000 ciclos (el compilador llevaba a la pila casi todo
+lo del bucle); en ensamblador, ~680. Con todos los rayos cada frame seguía
+siendo demasiado: el frame del arnés en que se perdía uno sin rayos tenía
+menos de 15 líneas de margen. De ahí un rayo por frame.
+
+Frames perdidos durante el efecto (vueltas del bucle contra frames, en tramos
+de 5 frames que tocan el efecto; el efecto son 26 vueltas más la
+congelación):
+
+| | sin dibujar los rayos | antes (puntos) | ahora |
+|---|---|---|---|
+| Pocos (estrés) | 34 en 35 | 33 en 35 | 33 en 35 |
+| Arena llena | 37 en 45 | 37 en 65 | 39 en 50 |
+| Llena, moviéndose | 36 en 45 | 37 en 65 | 35 en 55 |
+| 10 holo, 10 rayos | 40 en 70 | — | 40 en 70 |
+| **Partida normal** (sin `PORT_STRESS`, B pulsado, 2 rayos; frame a frame de +100 a +400) | — | igual que sin dibujar | **idéntico, frame a frame, a sin dibujar** |
+
+- En la partida normal medida, cero frames perdidos por los rayos.
+- En el arnés de estrés, que va siempre al borde (565 vueltas de 600 sin
+  rayos), sí cuestan: con pocos enemigos, un frame (el mismo que perdía la
+  versión de los puntos: en ese frame bastan las ~13 líneas de rehacer un
+  rayo, medido dibujándolos sin enseñarlos); con la arena llena, 3 y 11
+  frames más que sin dibujarlos, cuando la versión de los puntos perdía 20 y
+  19 más.
+- `tools/measure.sh`: antes 564 vueltas de 600 y 28 bajas; ahora 565 y 28.
+
+**Corrección de la verificación (2026-11-27).** Un rayo cuyo objetivo moría
+antes de dibujarse por primera vez se "congelaba" con un estado que nunca
+había escrito: tras encender, una línea desde (-7, -7) con atributo 0 (tiles
+del sistema; no se veía pero gastaba hasta 13 entradas); después, con la
+nave y el color de la vez anterior, y sí se veía. Lo mismo con los rayos que
+añade un segundo power-up recogido con rayos en marcha. Ahora cada rayo lleva
+una bandera de "dibujado alguna vez" (los nuevos, al final de la lista de
+`MLPow_rays`, empiezan sin ella) y uno muerto sin dibujar no se dibuja: en
+MonsterLite su `LineRenderer` se queda con las posiciones del prefab, todas
+en el origen, y no se ve. Además, el frame del toque ya no vacía las ranuras:
+con rayos en marcha, en ese frame y en la congelación siguen los de antes.
+Comprobado con el arnés `out/bench/rays/mk2.sh` (arena llena, rayos en +60 y
+otro power-up en +72: 7 rayos y luego 11), contando las entradas de rayo que
+no apuntan a los tiles de los tramos: 25 sin el arreglo, 0 con él (532
+entradas). Y `Spr_build` en C contra el de ensamblador sobre el mismo pool,
+cada frame con rayos (`mkcheck2.sh`): 393 frames, 0 diferencias.
+
+**Presupuesto.** VRAM: 1434 tiles, igual (ningún tile nuevo). Pool de
+sprites: 243 ranuras de 288 (antes 276). Tabla del VDP: los rayos sólo usan
+lo que el juego deja libre (con la arena llena, ~16 entradas: unos 2 rayos).
+RAM: 3 ranuras de 24 entradas (576 B), la tabla de ruido (270 B) y el estado
+por rayo; `_bend` sube 808 B en el build normal (0xFF6C0C a 0xFF6F34). ROM: +11 KB de contenido
+(0x14313C a 0x145C40), cabe en `rom_end` 0x15FFFF.
+
+**Divergencias** (por el hardware o por el coste):
+
+| Qué | Por qué | Consecuencia en juego |
+|---|---|---|
+| El rayo son tramos de puntos de 2x2 cada ~3 px (los de las líneas a las holo) en 7 direcciones, no una línea de 0,4 px; cada trozo, de 0 a 3 tramos centrados (puede pasarse o quedarse corto unos px; un trozo de menos de 6 px no lleva tramo; más de 63 px por eje se dibuja de 63) | El VDP no dibuja líneas; con sprites de un punto no caben (8 trozos x 11 rayos) | Relámpago punteado y algo más grueso; la forma quebrada y el ruido de ±8 px son los de MonsterLite |
+| Como mucho 3 rayos a la vez; cada frame se rehace uno, en rueda, y los otros dos se enseñan como estaban (hasta 2 frames tarde) | Coste: ver la tabla | Con más de 3 enemigos los rayos se turnan y parpadean; ninguno deja de salir. Con 1-3, se ven todos siempre. Cada rayo cambia de forma cada n frames (n = rayos, hasta 3) en vez de en cada `Update` |
+| Con la arena llena caben unos 2 rayos (las entradas que deja el juego) y, cerca de la nave, donde se juntan, una línea de pantalla llena los corta | Los sprites del juego mandan (decisión del encargo) | Rayos que no llegan del todo a la nave con mucha carga |
+| Mientras hay rayos, las líneas a las holo se quedan con lo que dejen el juego y los rayos | Van detrás de los rayos en la lista | Con holo y rayos a la vez, las líneas pueden cortarse o desaparecer esos ~26 frames (medido en la verificación: sin ninguna entrada en 36 de los 55 frames en que entraron rayos) |
+| Color: cada rayo, al nacer, verde, blanco o azul/plata al azar (decisión del usuario del 2026-11-27, ver abajo) | MonsterLite da probablemente verde (si el shader 200 es `Particles/Additive`) o blanco, sin confirmar: el usuario elige los dos más el azul/plata de antes | Rayos de tres tipos mezclados en el mismo toque; el verde (0x0E4) se distingue poco sobre el fondo verde |
+| Ruido entero de -8 a 8 de una tabla de 256, con un generador del dibujo | Sin división ni `random()` por vértice | Ninguna visible; la secuencia de la partida ya no depende de los rayos (antes, cada frame de rayos gastaba `random()` y cambiaba lo que venía después) |
+| No se ven durante la congelación del toque | Es lo que hace MonsterLite (el `Sleep` va antes de crearlos) | Corrige una divergencia anterior |
+
+**Color (decisión del usuario del 2026-11-27).** Cada rayo, cuando nace
+(al toque, o al añadirlo un segundo power-up), sortea con el azar del dibujo
+(no el `random()` de la partida) uno de tres: **verde**, **blanco** o
+**azul/plata** (éste sigue cambiando entre azul y plata cada vez que el rayo
+se rehace, como antes; no cuesta nada más por frame). Sin tiles nuevos: los
+tramos son todos del índice 5, así que cada color es el índice 5 de una línea
+de paleta distinta:
+
+| Color | Línea, índice | Valor | Qué había ahí y adónde va |
+|---|---|---|---|
+| Azul | PAL1, 5 | 0x0E00 (`spritePalette[5]`) | el de los sprites, compartido, como antes |
+| Plata | PAL0, 5 | 0x0CCC (`spritePalette[11]`) | gris de SGDK sin uso (la fuente usa el 15 y el HUD el 12-14) |
+| Verde | PAL2, 5 | **0x00E4**: (70, 255, 0) del prefab `Rayo`, a 3 bits por canal (70 >> 5 = 2, 255 >> 5 = 7) | el rojo oscuro (0x0224) del reborde de los agujeros: `src/hole.c` lo pasa al índice 6 (que ningún tile de PAL2 usaba) al convertir las celdas rojas al arrancar (`redTile`; comprobada la cuenta con 200 000 palabras al azar: sólo el 5 cambia, a 6) |
+| Blanco | PAL3, 5 | 0x0EEE | el 0x0060 del fondo: `tools/bg_freeidx.py` pasa sus píxeles al índice 9 (libre: el fondo sólo usaba 1-8), y `src/bg.c` pone 0x0060 en el 9 y el blanco en el 5, también en el negro del cambio de fondo |
+
+Quién más escribe en esos índices (todas las llamadas a `PAL_set*`/`PAL_fade*`
+del juego, revisadas):
+
+- **Al arrancar**: `Hole_initGraphics` (PAL2 entera, ya con el verde),
+  `Bg_init` (PAL3, con el blanco), `Beam_initDots` (la plata). El fundido del
+  menú al arrancar (`main.c`) lee la CRAM después de todo eso y vuelve a ella.
+- **El logo** (`logo.c`) usa PAL0 y la devuelve guardada; va antes.
+- **El blancazo de la bomba** (`Effect_bombFlash`, su anulación y su final)
+  guarda las 64 entradas y las devuelve: los rayos se aclaran con todo lo
+  demás y vuelven.
+- **El cambio de fondo** (`bg.c`): negro y paleta nueva en PAL3; las dos
+  llevan el blanco en el 5.
+- **El menú** (`menu.c`: el destello rojo y su fundido) toca PAL3 sólo en el
+  menú; la muerte borra los rayos (`Beam_clear`) antes.
+- **La muerte** (`effect.c`) y el fondo de depuración (`game.c`) sólo tocan
+  el índice 0; **el HUD** (`hud.c`), los índices 12, 13 y 14 de PAL0.
+- **El depurador de gráficos** (`GFXDEBUG`) guarda y devuelve las líneas que
+  apaga.
+
+Si alguien vuelve a generar el fondo con `tools/bg2md.py`, hay que pasar
+después `tools/bg_freeidx.py` (el comando está en `res/resources.res`): si no,
+los píxeles del 5 del fondo saldrían blancos.
+
+### Recoger una nave holo: el aro (2026-11-27)
+
+Petición del usuario: que se note cuando la nave recoge (activa) una nave holo
+(un clon, `PROJ_TRI`): mientras está inerte, de un azul más claro; al
+recogerla, un aro pequeño a su alrededor durante medio segundo; recogida, con
+el color de ahora. **No sale ni de MonsterLite ni del GML**: en los dos la
+holo se activa sin más señal que la voz `repetea`. Es sólo dibujo; el juego
+no cambia (ni `random()`, ni tiempos, ni colisiones).
+
+**El aro (hecho).** `Effect_holoRing` (`src/effect.c`), al que llama
+`Proj_holoTouch` por cada holo que activa:
+
+| | |
+|---|---|
+| Arte | desde el 2026-11-28 (el usuario lo quiere cerrado y del color de la nave): 6 cuartos de aro de 16x16, radios 9 a 14 px, trazo de ~1,5 px en el azul de la holo activa (índice 5 de PAL1, 0x0E00, el mismo que su 15) con borde en el azul oscuro (índice 9); `tools/ml_holoring.py` -> `res/sprite/holo_ring.png` (96x16, sin comprimir ni recortar). Hasta el 2026-11-27 era un solo cuarto blanco de radio 11 |
+| VRAM | **4 tiles** (la VRAM sobrante, `VTile_allocSpare`, ya estaba llena). Los cuatro sprites apuntan a esos mismos 4 tiles; el radio nuevo se sube por DMA (`VStream`, 128 bytes, como mucho 6 veces por aro). `nextTile` no cambió al pasar a 6 radios (1435 el 2026-11-28) |
+| Sprites | 4 (el mismo cuarto con los cuatro volteos), un solo aro a la vez (`HOLORING_MAX` = 1): 4 ranuras del pool (243 -> 247 de 288), repartidas las últimas, así que si la tabla del VDP se llena son lo primero que se cae. Aparcados no ocupan entradas de la tabla, pero cada ranura cuesta 34 ciclos por frame en el montador: con 3 aros (12 ranuras) el arnés g8 perdía un 1,2 % de vueltas en `s1m`. Con uno, recoger otra holo antes de medio segundo le pasa el aro a la nueva |
+| Tiempo | `HOLORING_LIFE` = 25 frames (0,5 s a 50 Hz). El aro crece de 9 a 14 px de radio con frenada en los 16 primeros (`holoRingFrame`) y los cuartos van siempre pegados: **cerrado en todos los frames**. Los últimos `HOLORING_BLINK` = 6 frames parpadea (uno sí, uno no). Hasta el 2026-11-27 los cuartos se separaban 4 px y dejaban huecos ("punto de mira") |
+| Ritmo | va con los efectos (`Effect_updateWorld`): se para con el tiempo parado y se frena en la cámara lenta de la muerte, como las explosiones; `Effect_clearAll` lo borra |
+
+**El azul claro de la holo inerte.** No había forma de hacerlo sin tocar el
+color de algún rayo o de otro arte:
+
+- La holo es casi entera del índice 5 (44 de sus 75 píxeles; el resto, 28
+  del 1, negro, 1 del 8 y 2 del 9). Para cambiar su color sin tiles nuevos
+  hay que cambiarle la línea de paleta al sprite, y el índice 5 de las otras
+  tres líneas es un color de rayo: plata (PAL0), verde (PAL2), blanco (PAL3).
+- Tampoco se puede mover su azul a otro índice: PAL1 usa los 15 índices (los
+  15 aparecen en el arte de algún sprite: el 15 en la moneda, el 10 en el
+  haz, el 12 y el 13 en los objetos del suelo) y todos con colores distintos;
+  el azul 0x0E00 sólo está en el 5.
+- Una copia del arte en otro color son 8 frames x 9 tiles = 72 tiles, y
+  libres sólo quedan 2.
+
+Opciones que se le dieron al usuario (eligió la B1 el 2026-11-27):
+
+| | Qué cambia | Coste |
+|---|---|---|
+| A | La plata de los rayos (PAL0, 5) pasa a azul claro: los rayos azul/plata pasan a azul/azul claro. La holo inerte va en PAL0, con el 1, el 8 y el 9 de PAL0 (libres) puestos al negro, el gris y un azul oscuro más claro | ningún tile; un cambio de paleta del sprite al activarla |
+| B1 | La moneda deja de usar el índice 15 de PAL1 (0x0022, 14 píxeles) y pasa al 8 (0x0222: un nivel más de azul, casi no se ve). El 15 de PAL1 pasa a ser otro azul 0x0E00 y la holo dibuja su azul con el 15. Inerte va en PAL3, con el 15 (libre en el fondo) en azul claro | ningún tile; los 3 píxeles del 8 y el 9 de la holo inerte salen en los verdes del fondo |
+| B2 | Igual, pero liberando el 10 de PAL1 (0x0008, rojo oscuro: 40 píxeles del haz del arma PARA, que pasarían a otro rojo). Inerte en PAL0, con el 10 en azul claro y el 1, 8 y 9 de PAL0 en sus colores: exacto | ningún tile; cambia el color de parte del haz |
+| C | Copia del arte de la holo en azul claro | 72 tiles que saldrían del fondo (`VTILE_SHARED_TILES` 504 -> 432, regenerar el fondo con menos detalle) |
+
+**Hecho: la opción B1 (2026-11-27).**
+
+| | |
+|---|---|
+| Moneda | `tools/ml_coin.py` ya no elige el índice 15 (`COIN_LAST` = 14): sus 14 píxeles de oliva 0x0022 pasan solos al 8, 0x0222, el más cercano sin el 15. Es el único cambio de `coin.png`. En pantalla, 1 o 2 píxeles por frame cambian de (49, 49, 0) a (49, 49, 49); ver las capturas de la moneda |
+| PAL1, 15 | `tools/gm2md.py`: `SPRITE_PAL[15]` pasa a (0, 0, 255), copia del 5, y `spritePalette[15]` (`res/gm_art.h`) a 0x0E00. Con el azul repetido, los cuantizadores de `gm2md.py` (comparación estricta) siguen eligiendo el 5: al regenerar, todos los PNG salen con los mismos índices menos los frames TRI y la moneda (comprobado píxel a píxel; los demás sólo cambian su PLTE). Antes, el 15 sólo lo usaba la moneda (todos los PNG de PAL1 revisados), y el único código que escribe PAL1 es `main.c` (`spritePalette`) más el blancazo de la bomba y `GFXDEBUG`, que guardan y reponen |
+| Frames TRI | `gm2md.py` pasa su azul del 5 al 15 (`HOLO_BLUE_IDX`): 348 píxeles, sólo en los frames 42-49 de `projectiles.png`. En PAL1 es el mismo azul: la holo activa no cambia. El reparto de tiles tampoco (0 tiles nuevos: `nextTile` sigue en 1438). La línea de paleta va en el atributo del sprite y no en el tile, así que compartir tiles entre animaciones (`VSpr_load` se salta los tilesets repetidos) no afectaría |
+| Holo inerte | va en `BG_PAL` (PAL3), donde el 15 es `BG_HOLO_COLOR` = **0x0E86** (109, 146, 255), azul claro (`inc/bg.h`). `spawn()` pone la línea en cada disparo (PAL3 para `PROJ_TRI`, PAL1 para lo demás), así que una ranura que fue holo no deja PAL3 al siguiente; `Proj_spawnHolo(..., TRUE)` y `Proj_holoTouch` la pasan a PAL1 (`sprPal`, `inc/spr.h`) |
+| Sus otros índices en PAL3 | el 1 (sombra, 28 px) es negro 0x0000 como en PAL1. El 8 (1 px, gris 0x0222 en PAL1) sale verde claro 0x0282 y el 9 (2 px, azul oscuro 0x0642) verde oscuro 0x0060: los colores del fondo |
+| Quién escribe PAL3[15] | sólo `src/bg.c`: `bgRuinsGreen[15]` y `blackPal[15]` (el negro del cambio de fondo), los dos `BG_HOLO_COLOR`. El menú (`menu.c`) parte de `Bg_palette()` y vuelve a ella; su fogonazo rojo pone las 15 entradas en rojo y la holo inerte se ve roja ~0,2 s, sólo en el menú (aceptado). El blancazo de la bomba, `GFXDEBUG` y el fundido del arranque guardan y reponen la CRAM |
+
+La paleta entera tal como queda en partida (las 64 entradas, leídas de la CRAM
+con un arnés, y quién usa cada una) está en `out/bench/clones/paleta.json`.
+
+
+## Auditoría del LASER (2026-11-27/28)
+
+Informe del usuario: "no veo el láser, creo que no se pueden comprar, y al
+comprarlas no salen en los logros". Recorrido entero (tienda, estante, logros,
+disparo, paquetes) en el código y en BlastEm, con un arnés en
+`out/bench/laser/` (copia del árbol con saldo 200000 y B en el título para
+abrir la tienda; `prep.sh`). Nada de eso está en el repo.
+
+**Lo que se ha encontrado, de más a menos grave.**
+
+| # | Qué | Dónde | Estado |
+|---|---|---|---|
+| 1 | **El haz no se veía.** 16 puntos amarillos de 3x3 px cada 20 px (`dot.png`), 2 frames por disparo y uno cada 5: en la captura son motas sueltas que no se leen como un rayo. En MonsterLite es un `LineRenderer` continuo de la nave hacia donde apunta (`Laser.prefab`, de blanco a amarillo, `LaserControl.showLaser`). No es una regresión: `drawBeam` no había cambiado desde el bloque 8 (`git log -L`), y ya era así desde el bloque 3 | `src/projectile.c`, `drawBeam` | **arreglado** (ver abajo) |
+| 2 | **Al comprar un arma no traía munición** (desde el 2026-11-28 trae la de un paquete, ver abajo), así que la partida siguiente dispara la bala fina hasta coger un paquete, y un paquete del LASER son 4 disparos (`laserBonus`), 20 frames de fuego. Con el haz de 1 eso era "no está". Es **fiel**: `EventHandler.onItemPurchased` (`W/EventHandler.cs:69-124`) sólo llama a `updateWeapons` y `setMeOnly`; `bullets[]` sólo crece en `paqueteScr.giveBullets` (`S/paqueteScr.cs:56-79`), y `disparo.isBullets` pide munición del arma equipada | `src/menu.c`, `storeInput` | hecho el 2026-11-28: un paquete al comprar (decisión del usuario, ver abajo) |
+| 3 | La compra funciona: con saldo, A descuenta 6000, pone el bit de `g_weaponsBought`, recalcula `g_weaponsAvail`, equipa el arma y la partida siguiente la usa. Probado por el camino de verdad (partida, game over, GEAR) y desde el arnés. Lo que la hace parecer imposible es el precio: 6000 (Q14, se mantienen) con monedas de 50-60 | `src/menu.c:987-1009` | no es fallo |
+| 4 | Los logros de compra sí se cuentan: `Achieve_unlock(ACH_BUY_LASER + stItem)` al comprar (el orden de `storeWeapon` es el de `AchieveId`), la recompensa entra en el saldo y la lista los marca `[*]` con "ACHIEVEMENTS n/17" puesto al día. El aviso con nombre y monedas no sale en la tienda: sale en el HUD al empezar la partida siguiente (el aviso es del HUD, bloque 10) | `src/menu.c:1000`, `src/achieve.c` | no es fallo |
+| 5 | El icono del LASER en el estante es casi negro: es el arte del GML (`weapons.png`, icono 1: un cuadro negro con una raya gris oscura, índices 1, 2, 8, 12 y 13 de PAL2). El cambio de los agujeros en PAL2 (5 → 6) no lo toca | `res/sprite/weapons.png` | no es fallo |
+| 6 | Paleta: `dot.png` usaba los índices 3, 5 y 11 de PAL1, ni el 10 ni el 15, así que el cambio del 15 (0x0022 → 0x0E00) y el de la moneda no le afectaban. El haz nuevo no usa PAL1 | — | no es fallo |
+| 7 | La munición del paquete es la del arma equipada al aparecer (`pows[i].weapon = g_weaponIndex`, `src/powerup.c:257`), 4 con el LASER (`ML_AMMO_LASER`, `Pow_collect`); leído en el código, no probado recogiendo un paquete | `src/powerup.c` | no es fallo |
+
+**El arreglo del haz** (`src/beam.c`, "4."; `src/projectile.c`, `drawBeam`).
+El haz de LASER y MOIRE es ahora una línea recta de tramos de puntos, los de
+los rayos y las líneas a las holo (`lineseg.png`): `Beam_laserDraw` llama a
+`Beam_rayDraw` con ruido cero, de la nave al borde de la pantalla (buscado a
+pasos de 8 px; antes, el último punto a pasos de 20). Ni un tile nuevo. Se
+guarda en su propia ranura (24 entradas como mucho) y `Beam_raysFlush` la
+copia en la tabla del VDP **detrás del juego y delante de los rayos**,
+sumándole la sacudida del frame y lo que se haya movido la nave desde que
+se dibujó (`Beam_laserMoveTo`). Rehacer la línea cuesta (`Beam_rayDraw`, hasta
+24 tramos): el del LASER se dibuja una vez por disparo; el del MOIRE, que se
+ve siempre mientras dispara y sigue a la nave, se desplaza entero con ella y
+sólo se rehace si no había haz, si la nave se ha ido más de 8 px
+(`BEAM_SLIDE_MAX`) o, si sólo ha cambiado el grado del rumbo, como mucho uno
+de cada 3 frames (`BEAM_HOLD_F` = 2). Rehecho en cada frame en que cambiaba el
+grado, el arnés de estrés con MOIRE perdía 18 vueltas (456 → 438; 245
+rehechos en 600 frames); con el tope, 96 rehechos y 457. Vida, cadencia,
+impacto (`castRay`) y todo lo demás, igual: sólo cambia el dibujo.
+
+Consecuencias:
+
+- **Pool de sprites**: los 16 puntos salen del pool (`sprPoolCount` 247 → 231)
+  y de las entradas del juego: con un haz horizontal ya no le quitan al juego
+  los sprites de esa línea de pantalla (el juego va antes en la lista).
+- **VRAM**: los 3 tiles de `dot.png` ya no se cargan (`nextTile` 1438 →
+  1435). `dotSprite` sigue en `res/resources.res`: no lo carga nadie, sólo
+  ocupa ROM.
+- **Con la tabla llena**: lo que no quepa del haz se pierde (como los rayos);
+  medido en el arnés de estrés con el LASER: 62 entradas del juego y las 12
+  del haz, 74 de 80.
+
+| Divergencia | Por qué | Efecto |
+|---|---|---|
+| El haz es **blanco**, no de blanco a amarillo | Los tramos son del índice `BEAM_RAY_IDX` (5) y el amarillo no está en ese índice de ninguna línea de paleta; el blanco de los rayos (PAL3) es el color del arranque del degradado | color |
+| El haz son **tramos de puntos de 2x2 a ~3 px**, no un trazo continuo | El VDP no dibuja líneas; son los tramos de las líneas a las holo y los rayos | aspecto |
+| El haz va de la nave **al borde de la pantalla** | Como antes: la línea de 20 u del LASER (400 px) y la de 24 u del MOIRE pasan de la pantalla | — |
+| El haz del MOIRE va con el rumbo de hasta 2 frames antes, y desplazado con la nave hasta 8 px sin rehacerse | Coste (arriba) | el final, unos grados o hasta 8 px del borde |
+
+**Medidas** (vueltas de 600 y bajas; el árbol de antes es una copia en
+`out/bench/laser_before/`):
+
+| | antes | después |
+|---|---|---|
+| `tools/measure.sh` (WBLOCK) | 564 / 28 | 566 / 29 |
+| la misma con LASER y 999 balas (`out/bench/laser/measure_w2.sh`) | 494 / 45 | 492 / 45 |
+| la misma con MOIRE y 999 balas | 456 / 43 | 457 / 43 |
+| g8 `plain` (desfases 0, 23, 51) | 563, 562, 564 / 28 | 566, 565, 566 / 29, 28, 29 |
+| g8 `sh` | 383, 387, 384 / 28 | 389, 389, 389 / 28 |
+| `nextTile` | 1438 | 1435 |
+| `sprPoolCount` | 247 | 231 |
+
+En g8, la vuelta de cada una de las 28 bajas comunes es **idéntica** antes y
+después (`plain` y `sh`): la baja 29 de `plain` sale en la vuelta 566, que el
+árbol de antes no llega a jugar. La partida no cambia; va 2 vueltas más
+rápida por los 16 sprites menos del pool. El LASER pierde 2 vueltas (un
+`Beam_rayDraw` por disparo).
+
+El error de `measure.sh` ("line 38: syntax error") que salió en una de las
+pasadas no es del repo: la copia del árbol de antes no tenía `tools/`, y
+`measure.sh` llama a `$SRC/tools/mdrun.py`; con `tools/` copiado da 564/28.
+
+**Probado en BlastEm** (arnés `out/bench/laser/`, `buyall.py`): con 200000
+monedas, comprar las cuatro deja `g_weaponsBought` 0x67, `g_achMask` 0x780
+(los cuatro de compra), saldo 119000 (200000 − 90000 + 9000); el estante
+recorre las cinco y equipa el LASER (arma 1); la lista dice
+"ACHIEVEMENTS 4/17" con las cuatro `[*]`; en partida el haz se ve (8 entradas
+en la tabla) y sale el aviso del logro. También por el camino de verdad
+(partida, muerte, game over, GEAR, comprar). Con munición a 0, tras comprar
+el LASER la partida empieza con BULLETS0 y bala fina. Con `PORT_STRESS`: 62
+entradas del juego y las 12 del haz. Con `PORT_NO_ASM`: la misma escena que
+con ensamblador.
+
+**Pregunta para el usuario: respondida (2026-11-28).** Al comprar un arma
+en la tienda se le suma a `g_ammo[w]` la munición de UN paquete de esa arma
+(`Pow_packAmmo`, la misma tabla que usan los paquetes: LASER 4, TWAY 10,
+CIRCULAR 4, MOIRE 3). Decisión del usuario y **divergencia con MonsterLite**,
+que no da ninguna al comprar. `src/menu.c` (`storeInput`), `src/powerup.c`.
+Probado con `-DTEST_ALL_WEAPONS=0` (arnés `out/bench/clones/buy`, `buy.py`):
+con la munición a 0, comprar las cuatro deja `g_weaponsBought` 0x67 y
+`g_ammo` = 0, 4, 10, 0, 0, 4, 3 (WBLOCK, LASER, TWAY, PIVOT, PARA, CIRCULAR,
+MOIRE).
+
+
 ## Pruebas realizadas
 
 | Fecha | Prueba | Resultado |
 |---|---|---|
+| 2026-11-29 | Proyectiles con holo (decimocuarta entrega): `fatBullet` leído con UnityPy y comparado píxel a píxel con el `sBullet` del GML; `cyc.py` de `Proj_update`, `hitML`, `Enemy_hit`, `Snake_hitHead`, apuntado de la holo y `spawn`; tramos de `Proj_update` (`cycseg.py`); ranuras, holo y balas por llamada (`instr_proj.py`, `cycq.py`); tablas y capturas congeladas (plain, s1, k1 moviéndose); `measure.sh`; arnés `g8`, 6 casos × 6 partidas; 4 variantes; `check_header.py`; `nextTile` | ✅ `fatBullet` es el mismo dibujo (sin cambios); `Proj_update` −38 % / −28 %; 565/29 → 569/29; +0,9 % a +9,7 % en vueltas; bajas idénticas 36/36; tablas y capturas idénticas; `nextTile` 1435; sin avisos; `rom_end` 0x15FFFF |
+| 2026-11-29 | Efectos (decimotercera entrega): `cyc.py` de `Effect_updateAll`, `place`, `Enemy_updateAll`, `Entity_moveML`, `Fast_angle`, `Entity_frame8` y `VStream_frame` (plain y s1); efectos por fase y llamada en una copia con contadores (`instr_eff.py`, `cyce.py`); perfil por etapas `PORT_PROF=2` | Sin cambios de código: lo que se puede quitar en efectos y arañas sin que cambie nada visible es <1 % (efectos ~0,16 %). Propuesto: desglosar la etapa "Jugador" (23-26 líneas) y los proyectiles con holo (72 líneas en s1) |
+| 2026-11-29 | Objetos del suelo (duodécima entrega): `cyc.py` de `Pow_updateAll`, `tickItems`, `placeCoin`, `place` y `Pow_collect` (plain y s1); vivos, recolocaciones y latidos por llamada en una copia con contadores (`instr_pow.py`, `cycp.py`); tablas y capturas de frames congelados antes y después (plain, s1, k1 moviéndose); `measure.sh`; arnés `g8`, 6 casos × 6 partidas; 4 variantes; `check_header.py`; `nextTile` en partida; rectángulos blancos identificados en la tabla de sprites y la RAM (`projTile`) | ✅ `Pow_updateAll` −39 % / −31 %, `Pow_collect` −36 % / −27 %; 552/29 → 565/29; +2,3 % a +6,2 % en vueltas; bajas por vuelta idénticas 36/36; tablas y capturas idénticas byte a byte; `nextTile` 1435; sin avisos; `rom_end` 0x15FFFF; los rectángulos son las balas del WBLOCK (arte del GML) |
+| 2026-11-28 | Metralla (undécima entrega): `cyc.py` de `Debris_updateAll`, `Enemy_hitPoint`, `Snake_hitPoint`, `Effect_spawn`, `Effect_updateAll` y `Pow_updateAll` (plain y s1); astillas y preguntas por llamada en una copia con contadores (`instr_deb.py`, `cycd.py`); tablas de sprites y capturas de frames congelados antes y después (`mkshot.sh`); restos por constante comprobados en los 65 536 valores; `measure.sh`; arnés `g8`, 6 casos × 6 partidas; 4 variantes; `check_header.py`; `nextTile` y pool en partida | ✅ metralla −33 % / −31 %; 549/29 → 552/29; +0,6 % a +8,8 % en vueltas; bajas por vuelta idénticas 36/36; tablas y capturas idénticas byte a byte; `nextTile` 1435, pool 231; sin avisos; `rom_end` 0x15FFFF |
+| 2026-11-27 | Décima entrega (montador): `cyc.py` de `Spr_flush`, `Spr_build`, `Spr_bandAdd`, `Beam_linesFlush` y `DMA_queueDmaFast` (estrés y 10 holo); mapa de ranuras aparcadas; tramos con dueño comparados frame a frame con el montaje de referencia (ensamblador y `PORT_NO_ASM`) y en el arnés `g8` de 9 casos × 6 partidas; `measure.sh`; 4 variantes; `check_header.py` | Tramos: tabla idéntica (0 diferencias en 5 600 frames), pero −0,9 % a +0,4 % en vueltas: revertidos. Queda el arreglo de `__mulsi3`; 564/28; bajas por vuelta idénticas a HEAD; sin avisos |
+| 2026-11-27 | Novena entrega (VBlank/DMA): contadores de la cola de DMA y de desbordamiento del VBlank en una copia del arnés (`out/bench/g8/srcv`, `vq.py`), estrés y s1; `cyc.py` de `DMA_flushQueue` y `Spr_flush` | Unos 730 bytes y 3-4 transferencias por frame, máximo ~2 KB, 0 desbordamientos en 1 013 frames; `DMA_flushQueue` 2 790 ciclos (1,8 %); `Spr_flush` 27 000 (15-17 %). Sin cambios de código |
+| 2026-11-27 | Octava entrega (gusanos): `cyc.py` de las etapas de `Game_update` y de lo que llama `Snake_updateAll`; perfil por etapas `PORT_PROF=2`; `tools/measure.sh`; arnés `g8`, 9 casos × 6 partidas; `make` en las 4 variantes; `check_header.py` | ✅ 557/26 → 564/28 (HEAD 540/25); +4,1 % a +20,2 % frente a HEAD; bajas por vuelta idénticas a HEAD en 54/54; rejilla de la metralla descartada (−0,5 % / −2,5 %); sin avisos; `rom_end` 0x15FFFF |
+| 2026-11-27 | Séptima entrega: ciclos de `Proj_update`, `hitML`, `Enemy_hit`, `Snake_hitHead`, `Snake_closestHead`, `Entity_angleFrame8` (`out/bench/cyc.py`); `tools/measure.sh` en HEAD y en el árbol; arnés determinista de 9 casos × 6 partidas con la vuelta de cada baja (`out/bench/g8/`); `make` en las 4 variantes y `tools/check_header.py` | ✅ rejilla descartada (≤1,6 % con 10 holo); 540/25 → 557/26; +2,6 % a +11,5 % en los casos con holo; secuencia de bajas idéntica en 54/54; sin avisos; `rom_end` 0x15FFFF |
 | 2026-11-23 | Bloque 12, cuarta entrega: `make`, `make GFXDEBUG=1`, `PORT_STRESS=1`, `tools/check_header.py`, `tools/measure.sh`; arranque en BlastEm hasta la partida | ✅ sin avisos; ROM 1 310 720 bytes, `rom_end` 0x13FFFF; 486/25; `nextTile` 1434 de 1440; pool 316 de 320 (`Spr_check` pasa); `.data` + `.bss` 27 044 bytes; `save.sram` sin tocar |
 | 2026-11-23 | Líneas holo: desfase con 1 a 10 holo y la nave moviéndose 60 frames (celda de cada línea en RAM frente a la que le toca) | ✅ 0 frames de 1 a 9 holo; con 10, 2 lecturas de 1 frame (frames desbordados) |
 | 2026-11-22 | Líneas holo: banco de `buildLine` con las interrupciones cortadas (`cycle` del depurador), perfil por etapas, variantes con y sin líneas, quieta y moviéndose | C: ~6 300 ciclos por línea; ensamblador: ~5 200 (~2 000 + ~750 por tramo); −2,2 % quieta y −7,2 % moviéndose (HEAD: −3,3 % y −11 %) |

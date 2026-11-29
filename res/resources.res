@@ -43,8 +43,17 @@ SPRITE trailSprite  "sprite/trail.png"  1 1 FAST
 # Las líneas a las naves holo (decisión del usuario del 2026-11-21): tramos de
 # puntos de 2x2 a ~3 px en 7 direcciones, ya en el orden del VDP:
 # python3 tools/ml_lineseg.py. Ver src/beam.c (LINESEG_*)
+# Los rayos de MonsterLite usan los mismos tiles; su tabla de tramos,
+# res/rayseg_tab.h, sale de python3 tools/ml_rayseg.py (ver src/beam.c).
 TILESET lineSegTiles "sprite/lineseg.png" NONE NONE ROW
+# El aro de cuando la nave recoge una nave holo (petición del usuario del
+# 2026-11-27): un cuarto de aro de 16x16 por radio, python3 tools/ml_holoring.py.
+# Sin comprimir y sin recortar (opt_type NONE): se sube por DMA (VStream) a
+# los mismos 4 tiles. Ver Effect_holoRing en src/effect.c
+SPRITE holoRingSprite "sprite/holo_ring.png" 2 2 NONE 0 NONE NONE
 # La moneda, desde el arte de MonsterLite (Q11): python3 tools/ml_coin.py
+# (sin el índice 15, que desde el 2026-11-27 es el azul de la nave holo:
+# tools/gm2md.py, HOLO_BLUE_IDX)
 SPRITE coinSprite   "sprite/coin.png"   2 2 FAST
 
 # Fondos del campo. NO salen del original (el campo es un color plano): son
@@ -52,6 +61,8 @@ SPRITE coinSprite   "sprite/coin.png"   2 2 FAST
 # reduce a un diccionario de tiles que cabe en la VRAM. Ver inc/bg.h.
 #   python3 tools/bg2md.py res/bg_src/ruins_md.png --tiles 504 --name ruins --native --soft --focus 8
 #     (504 desde el bloque 12: 24 tiles para las líneas a las naves holo)
+#   y después: python3 tools/bg_freeidx.py res/sprite/bg_ruins.png 5 9
+#     (el índice 5 de PAL3 es el blanco de los rayos, ver inc/beam.h)
 #     (ruins_md.png es arte de Mega Drive a 1:1, 320x224; el fondo anterior
 #      salia de ruins.png con --crop43 --pixel 5.904x5.728)
 TILESET bgRuinsTiles       "sprite/bg_ruins.png" NONE NONE ROW

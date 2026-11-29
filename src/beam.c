@@ -12,19 +12,13 @@
 #include "weapon.h"
 #include "mlpow.h"
 #include "lineseg_tab.h"
+#include "rayseg_tab.h"
 
 #define BEAM_SPR_OFF    (-(BEAM_CELL / 2))
-#define DOT_SPR_OFF     (-(DOT_CELL / 2))
 #define MAX_LINES       ML_HOLO_MAX
-#define MAX_RAY_DOTS    (MLPOW_MAX_RAYS * BEAM_RAY_DOTS)
 
 static MDSpr *segSprite[BEAM_SEGMENTS];
-static MDSpr *rayDot[MAX_RAY_DOTS];
 static u16    beamTile[8][BEAM_COLORS];
-// Cuántos puntos de rayos se enseñaron el frame anterior: sólo hay que
-// esconder esos, no el pool entero cada frame.
-static u16    rayShown;
-static u16    dotTile[DOT_COLORS];
 
 // ---------------------------------------------------------------------------
 // Las líneas a las holo: estado
@@ -138,8 +132,9 @@ static const u16 *linePickRow;
 static bool lineHolosOK;        // las posiciones de las holo, leídas
 static u16 lineStamp;           // con este Proj_holoStamp
 
-static void tailRefresh(void);
 static void linesReset(u16 n);
+static void raysInit(void);
+static void raysReset(void);
 
 // El tope de la esquina de un tramo dentro del campo según su tamaño (el
 // byte de tamaño de la tabla del VDP): 320 - ancho y 240 - alto. Lo usa
@@ -157,14 +152,15 @@ void Beam_init(void)
     u16 i;
 
     VSpr_load(&beamSprite, &beamTile[0][0], BEAM_COLORS);
-    VSpr_load(&dotSprite, dotTile, 1);
 
     for (i = 0; i < BEAM_SEGMENTS; i++)
         segSprite[i] = VSpr_add(&beamSprite, PAL1, beamTile[0][0]);
 }
 
-// Los puntos de las líneas a las réplicas y de las descargas del rayo se
-// reparten LOS ÚLTIMOS de todo el pool, y eso es lo que los arregla.
+// Los tiles de los tramos de las líneas a las holo y de los rayos.
+//
+// Historia: los puntos de las líneas a las réplicas y de las descargas del
+// rayo se repartían LOS ÚLTIMOS de todo el pool, y eso es lo que los arregló.
 //
 // El orden de reparto es el orden de la tabla del VDP: lo que va antes se
 // dibuja ENCIMA, y cuando una línea de pantalla pasa de 20 sprites (o 320 px
@@ -174,24 +170,19 @@ void Beam_init(void)
 // horizontal de puntos (6 por réplica, hasta 24) se comía el cupo de su
 // scanline y hacía desaparecer paquetes y efectos de esa franja. Una línea
 // del suelo tiene que ir por debajo de todo, y si algo sobra, que sobre ella.
+//
+// Desde la quinta entrega del bloque 12 las líneas no están en el pool (ver
+// Beam_linesFlush), y desde el 2026-11-27 los rayos tampoco (ver
+// Beam_raysFlush): los dos van DETRÁS de todo el juego en la lista del VDP,
+// que es lo que aquel orden de reparto buscaba. Aquí sólo quedan sus tiles,
+// 24, sacados del fondo (VTILE_SHARED_TILES), que comparten las dos cosas.
 void Beam_initDots(void)
 {
-    u16 i;
-
-    // Son la cola del pool (inc/spr.h): el montador no las recorre mientras
-    // no haya ninguna a la vista, que es casi siempre. Las líneas a las holo
-    // ya no están en el pool (ver Beam_linesFlush): sólo sus tiles, 24,
-    // sacados del fondo (VTILE_SHARED_TILES).
-    Spr_tailBegin();
     lineSegBase = VTile_alloc(lineSegTiles.numTile);
     VDP_loadTileSet(&lineSegTiles, lineSegBase, DMA);
     lineAttr = TILE_ATTR_FULL(PAL1, FALSE, FALSE, FALSE, lineSegBase);
-    for (i = 0; i < MAX_RAY_DOTS; i++)
-        rayDot[i] = VSpr_add(&dotSprite, PAL1, dotTile[0]);
-    Spr_tailEnd();
-
-    // Nacen aparcados.
-    Spr_tailVisible(0);
+    raysInit();
+    raysReset();
 }
 
 void Beam_clear(void)
@@ -199,13 +190,12 @@ void Beam_clear(void)
     u16 i;
 
     for (i = 0; i < BEAM_SEGMENTS; i++) sprHide(segSprite[i]);
-    for (i = 0; i < MAX_RAY_DOTS; i++) sprHide(rayDot[i]);
-    rayShown = 0;
+    raysReset();
+    Beam_laserOff();
     // Las líneas, a rehacer enteras, y las holo, a volver a pedir.
     lineHolosOK = FALSE;
     linesReset(0);
     lineK = 0;
-    tailRefresh();
 }
 
 static void hideBeam(void)
@@ -227,8 +217,10 @@ static void updateBeam(u16 weaponIndex, u16 ammo, fix16 px, fix16 py, fix16 angl
     u16 i;
 
     // script0(1) sólo crea object1 con munición, y case 4 sólo crea object0
-    // con el arma PARA puesta.
-    if ((weaponIndex != WPN_PARA) || (ammo == 0))
+    // con el arma PARA puesta. Desde el 2026-11-29 el haz no sale (PARA_GML 0,
+    // inc/arena.h); el random() de arriba se queda para no cambiar la
+    // secuencia aleatoria de la partida.
+    if ((weaponIndex != WPN_PARA) || (ammo == 0) || !PARA_GML)
     {
         hideBeam();
         return;
@@ -274,14 +266,6 @@ static void updateBeam(u16 weaponIndex, u16 ammo, fix16 px, fix16 py, fix16 angl
         x += stepX;
         y += stepY;
     }
-}
-
-// Cuántas ranuras de la cola tiene que recorrer el montador: los rayos, si
-// los hay (las líneas ya no van en el pool).
-static void tailRefresh(void)
-{
-    Spr_tailVisible(rayShown ? 0xFFFF : 0);
-    Spr_tailEntries(rayShown);
 }
 
 // Los enlaces fijos de las ranuras (ver arriba): la j enlaza con la entrada
@@ -722,46 +706,395 @@ const VDPSprite *Beam_lineEntries(u16 *count)
     return &vdpSpriteCache[SAT_MAX_SIZE - lineK];
 }
 
-// RayoScr.Update de MonsterLite: la línea de la nave a cada objetivo, con
-// ruido y un color al azar por rayo y frame (aquí azul, plata o amarillo, los
-// de dot.png). Los vértices 2, 4 y 6 de los 9.
+// ---------------------------------------------------------------------------
+// Los rayos de MonsterLite (power-up DELAYED RAYS)
+//
+// RayoScr.Update (S/RayoScr.cs:43-58), cada frame de Update y mientras el
+// objetivo vive: un LineRenderer de 9 vértices, el 0 en la nave, el 8 en el
+// objetivo y los 7 de en medio en Lerp(nave, objetivo, i / 8) más un ruido de
+// Random.Range(-0.4, 0.4) u (+-8 px, ML_RAY_NOISE) por eje; y un color nuevo
+// por rayo. Si el objetivo muere, el Update deja de tocar la línea: se queda
+// quieta y del mismo color donde estaba hasta que el rayo acaba.
+//
+// Dibujo (2026-11-27): cada uno de los 8 trozos, con los tramos de puntos de
+// las líneas a las holo (los mismos 24 tiles, ninguno nuevo): de 0 a 3 por
+// trozo según su largo, ya colocados en res/rayseg_tab.h (tools/ml_rayseg.py).
+//
+// No van en el pool de sprites: Beam_raysFlush copia sus entradas, ya
+// montadas, DETRÁS de las del juego en la tabla del VDP, con las que el juego
+// deja libres (las de las líneas a las holo se quedan con lo que sobre). Así
+// el juego no pierde nunca un sprite por los rayos: ni de la tabla (80) ni de
+// una línea de pantalla llena (20), porque van detrás en la lista y lo que
+// cae es de ellos.
+//
+// Lo que cuesta manda en cómo se reparte (medido en out/bench/rays, ver la
+// auditoría): un rayo son ~13 líneas de 490 ciclos (src/beam_ray_a.s), y con
+// 3 a la vez, rehechos todos en cada frame, el frame más cargado de la
+// partida se pasaba. Así que cada frame se rehace UN rayo (el siguiente de
+// la lista, en rueda) en su ranura, y se enseñan las BEAM_RAYS_SHOWN últimas
+// ranuras: los rayos se turnan, cada uno cambia de forma cada pocos frames y
+// ninguno va más de BEAM_RAYS_SHOWN - 1 frames tarde (unos píxeles, dentro
+// del ruido de +-8). Con uno solo, se rehace en cada frame.
+//
+// El color (decisión del usuario del 2026-11-27): cada rayo, al nacer, verde,
+// blanco o azul/plata al azar; ver inc/beam.h (los índices) y
+// docs/PORT_AUDIT_GML.md.
+// ---------------------------------------------------------------------------
+
+#define RAY_VERTS           9                       // LineRenderer de 9 posiciones
+#define RAY_PAL0_IDX        BEAM_RAY_IDX            // los tramos son de este índice
+#define RAY_OPT_GREEN       0
+#define RAY_OPT_WHITE       1
+#define RAY_OPT_BLUESILVER  2
+#define RAY_OPTS            3
+#define RAY_SILVER          11                      // la plata de dot.png en spritePalette
+#define RAY_NOISE_TAB       256
+// Un rayo entero: 8 trozos de hasta RAYSEG_MAXC tramos.
+#define RAY_SLOT_ENTRIES    ((RAY_VERTS - 1) * RAYSEG_MAXC)
+
+_Static_assert(MLPOW_MAX_RAYS <= 16, "un bit de color por rayo en una palabra");
+_Static_assert(BEAM_RAYS_SHOWN * RAY_SLOT_ENTRIES < VDP_SAT_ENTRIES, "las ranuras caben en la tabla");
+
+// +-ML_RAY_NOISE, sorteado al arrancar; con los 14 de un rayo repetidos al
+// final para leerlo seguido desde cualquier sitio.
+static s8  rayNoise[RAY_NOISE_TAB + 2 * (RAY_VERTS - 2)];
+// Las ranuras: las entradas del VDP de un rayo, sin el enlace.
+static u32 raySlot[BEAM_RAYS_SHOWN][RAY_SLOT_ENTRIES * 2];
+static u16 raySlotN[BEAM_RAYS_SHOWN];
+static u16 raySlotHead;                 // la más nueva
+static u16 raySlots;                    // cuántas se enseñan
+static u16 rayNext;                     // el rayo que toca rehacer
+static u16 rayAttrBlue, rayAttrSilver, rayAttrGreen, rayAttrWhite;
+// Lo último que se dibujó de cada rayo, para dejarlo quieto si su objetivo
+// muere: la nave de entonces, dónde empezaba su ruido y su color.
+static s16 rayFromX[MLPOW_MAX_RAYS], rayFromY[MLPOW_MAX_RAYS];
+static u8  rayNoiseAt[MLPOW_MAX_RAYS];
+static u16 rayAttr[MLPOW_MAX_RAYS];
+// El color de cada rayo, sorteado al nacer (inc/beam.h): RAY_OPT_*.
+static u8  rayOpt[MLPOW_MAX_RAYS];
+static bool rayDefer;                   // Beam_raysDefer: este frame, nada nuevo
+// Si cada rayo se ha dibujado alguna vez (y por tanto rayFrom*, rayNoiseAt y
+// rayAttr son suyos). Los rayos sólo se añaden al final de la lista de
+// MLPow_rays y se vacía entera al acabar: rayKnown es cuántos de ellos ya
+// tienen su bandera puesta a cero.
+static bool rayDrawn[MLPOW_MAX_RAYS];
+static u16  rayKnown;
+
+// El azar del DIBUJO, aparte del random() de SGDK: el ruido y el color de los
+// rayos no tocan la secuencia de la partida (bajas, oleadas, premios), que
+// sigue siendo la misma con rayos o sin ellos. xorshift de 16 bits (7, 9, 8).
+static u16 raySeed = 0xACE1;
+
+static u16 rayRand(void)
+{
+    raySeed ^= raySeed << 7;
+    raySeed ^= raySeed >> 9;
+    raySeed ^= raySeed << 8;
+    return raySeed;
+}
+
+static void raysInit(void)
+{
+    u16 i;
+
+    // Uniforme en [-ML_RAY_NOISE, ML_RAY_NOISE], como Random.Range: sólo al
+    // arrancar, así que vale el resto.
+    for (i = 0; i < RAY_NOISE_TAB; i++)
+        rayNoise[i] = (s8)((s16)(rayRand() % (2 * ML_RAY_NOISE + 1)) - ML_RAY_NOISE);
+    for (i = 0; i < 2 * (RAY_VERTS - 2); i++) rayNoise[RAY_NOISE_TAB + i] = rayNoise[i];
+    rayAttrBlue = TILE_ATTR_FULL(PAL1, FALSE, FALSE, FALSE, lineSegBase);
+    rayAttrSilver = TILE_ATTR_FULL(PAL0, FALSE, FALSE, FALSE, lineSegBase);
+    rayAttrGreen = TILE_ATTR_FULL(PAL2, FALSE, FALSE, FALSE, lineSegBase);     // src/hole.c
+    rayAttrWhite = TILE_ATTR_FULL(PAL3, FALSE, FALSE, FALSE, lineSegBase);     // src/bg.c
+    PAL_setColor((PAL0 * 16) + RAY_PAL0_IDX, spritePalette[RAY_SILVER]);
+}
+
+static void raysReset(void)
+{
+    raySlots = 0;
+    rayNext = 0;
+    rayDefer = FALSE;
+    rayKnown = 0;
+}
+
+void Beam_raysDefer(void)
+{
+    rayDefer = TRUE;
+}
+
+// Un rayo entero, en coordenadas del VDP: sus 7 vértices con ruido y los
+// tramos de sus 8 trozos, a c->out, mientras quepan (c->left). Lo caliente de
+// los rayos: medido con el contador de línea del VDP (arnés de
+// out/bench/rays), en C costaba ~50 líneas de 490 ciclos por frame con 3
+// rayos enteros; por eso va en ensamblador (src/beam_ray_a.s). Ésta es la
+// versión en C, con PORT_NO_ASM=1: la misma cuenta, paso a paso.
+//
+// 32 bytes y en este orden: src/beam_ray_a.s los lee con desplazamientos fijos
+// (RD_*). Lo rellena updateRays hasta 'left'; lo demás es de la rutina.
+typedef struct
+{
+    u32 *out;           // 0   dónde escribir; avanza
+    const s8 *nz;       // 4   el ruido: x, y de los vértices 1 a 7
+    s16 fx, fy;         // 8, 10   la nave (vértice 0)
+    s16 tx, ty;         // 12, 14  el objetivo (vértice 8)
+    u16 attr;           // 16  atributo de los tramos, sin volteo
+    u16 left;           // 18  entradas que quedan; baja
+    s16 dx, dy;         // 20, 22  (de la rutina)
+    s16 i;              // 24
+    s16 x1, y1;         // 26, 28
+    u16 pad;            // 30
+} RayDraw;
+
+_Static_assert(sizeof(RayDraw) == 32, "RayDraw: 32 bytes (beam_ray_a.s)");
+_Static_assert(__builtin_offsetof(RayDraw, left) == 18, "RayDraw: desplazamientos de beam_ray_a.s");
+_Static_assert(__builtin_offsetof(RayDraw, y1) == 28, "RayDraw: desplazamientos de beam_ray_a.s");
+_Static_assert((TILE_ATTR_HFLIP_MASK == 0x0800) && (TILE_ATTR_VFLIP_MASK == 0x1000), "beam_ray_a.s");
+_Static_assert((RAY_VERTS == 9) && (RAYSEG_CELL_SHIFT == 2) && (RAYSEG_Q_SHIFT == 4) && (RAYSEG_CNT_MASK == 3),
+               "beam_ray_a.s lleva estos valores escritos");
+
+// TRUE si el rayo ha cabido entero.
+u16 Beam_rayDraw(RayDraw *c);
+
+#if PORT_NO_ASM
+u16 Beam_rayDraw(RayDraw *c)
+{
+    const s16 fx = c->fx, fy = c->fy, tx = c->tx, ty = c->ty;
+    const s16 dx = tx - fx, dy = ty - fy;
+    const s8 *nz = c->nz;
+    s16 x0 = fx, y0 = fy, ax = 0, ay = 0;
+    u32 *out = c->out;
+    u16 i;
+
+    for (i = 1; i < RAY_VERTS; i++)
+    {
+        s16 x1 = tx, y1 = ty, ddx, ddy;
+        u16 attr = c->attr, ox = 8, oy = 0, qx, qy, v, cnt;
+        const u8 *rec;
+        u32 k1, k2;
+
+        // Lerp(nave, objetivo, i / 8) más el ruido: (d * i) / 8 sumando d
+        // cada vez. El último vértice es el objetivo, sin ruido.
+        if (i < RAY_VERTS - 1)
+        {
+            ax += dx;
+            ay += dy;
+            x1 = fx + (ax >> 3) + nz[0];
+            y1 = fy + (ay >> 3) + nz[1];
+            nz += 2;
+        }
+
+        // El trozo de (x0, y0) a (x1, y1): su celda de la tabla, volteada
+        // según el cuadrante, y la misma cuenta que las líneas (ver
+        // tools/ml_lineseg.py): cada palabra larga del tramo más la del
+        // vértice. El enlace lo pone Beam_raysFlush.
+        ddx = x1 - x0;
+        ddy = y1 - y0;
+        if (ddx < 0) { ddx = -ddx; ox = 12; attr |= TILE_ATTR_HFLIP_MASK; }
+        if (ddy < 0) { ddy = -ddy; oy = 4;  attr |= TILE_ATTR_VFLIP_MASK; }
+        qx = (u16)ddx >> RAYSEG_CELL_SHIFT;
+        qy = (u16)ddy >> RAYSEG_CELL_SHIFT;
+        if (qx >= RAYSEG_Q) qx = RAYSEG_Q - 1;
+        if (qy >= RAYSEG_Q) qy = RAYSEG_Q - 1;
+        v = raySegCell[(qy << RAYSEG_Q_SHIFT) + qx];
+        cnt = v & RAYSEG_CNT_MASK;
+        rec = (const u8 *)raySegRec + ((u16)(v & ~RAYSEG_CNT_MASK) << 2);
+        k1 = (u32)(u16)y0 << 16;
+        k2 = ((u32)attr << 16) | (u16)x0;
+        while (cnt--)
+        {
+            if (c->left == 0) { c->out = out; return FALSE; }
+            c->left--;
+            out[0] = *(const u32 *)(rec + oy) + k1;
+            out[1] = *(const u32 *)(rec + ox) + k2;
+            out += 2;
+            rec += LINESEG_REC;
+        }
+        x0 = x1;
+        y0 = y1;
+    }
+    c->out = out;
+    return TRUE;
+}
+#endif
+
+// RayoScr.Update: un rayo más, rehecho en su ranura (ver arriba).
 static void updateRays(fix16 px, fix16 py)
 {
-    u16 slot = 0, n, r, d;
+    u16 n, r, t;
     const MLRay *rays = MLPow_rays(&n);
-    const s16 ox = F2I(px);
-    const s16 oy = F2I(py);
+    RayDraw rd;
 
-    for (r = 0; r < n; r++)
+    if (n == 0) { raysReset(); return; }
+
+    // Los rayos nuevos (al empezar, o los que añade otro power-up recogido
+    // con rayos en marcha): todavía sin dibujar.
+    // Y su color, una vez, con el azar del dibujo.
+    while (rayKnown < n)
     {
-        const u16 color = random() % DOT_COLORS;
-        const s16 dx = rays[r].tx - ox;
-        const s16 dy = rays[r].ty - oy;
+        rayDrawn[rayKnown] = FALSE;
+        rayOpt[rayKnown] = (u8)(rayRand() % RAY_OPTS);
+        rayKnown++;
+    }
 
-        for (d = 1; d <= BEAM_RAY_DOTS; d++)
+    // El frame del toque no se rehace nada: con rayos de antes en marcha,
+    // se siguen viendo los de antes, como la imagen congelada de MonsterLite.
+    if (rayDefer) { rayDefer = FALSE; return; }
+
+    // El siguiente en la rueda que se pueda dibujar. Un rayo cuyo objetivo
+    // ha muerto antes de que se dibujara no tiene línea que dejar quieta: no
+    // se dibuja (en MonsterLite su LineRenderer se queda con las posiciones
+    // del prefab, todas en el origen: no se ve).
+    r = rayNext;
+    for (t = 0; t < n; t++)
+    {
+        if (r >= n) r = 0;
+        if ((rays[r].kind != 3) || rayDrawn[r]) break;
+        r++;
+    }
+    if (t == n) return;
+    rayNext = r + 1;
+
+    // "if (target)": mientras el objetivo vive, la nave de ahora, ruido nuevo
+    // y color nuevo; si ha muerto, lo de la última vez.
+    if (rays[r].kind != 3)
+    {
+        const u16 rnd = rayRand();
+
+        rayFromX[r] = F2I(px);
+        rayFromY[r] = F2I(py);
+        rayNoiseAt[r] = (u8)rnd;
+        if (rayOpt[r] == RAY_OPT_GREEN)      rayAttr[r] = rayAttrGreen;
+        else if (rayOpt[r] == RAY_OPT_WHITE) rayAttr[r] = rayAttrWhite;
+        else rayAttr[r] = (rnd & 0x100) ? rayAttrSilver : rayAttrBlue;
+        rayDrawn[r] = TRUE;
+    }
+
+    if (++raySlotHead >= BEAM_RAYS_SHOWN) raySlotHead = 0;
+    rd.out = raySlot[raySlotHead];
+    rd.left = RAY_SLOT_ENTRIES;
+    rd.nz = &rayNoise[rayNoiseAt[r]];
+    rd.fx = rayFromX[r] + 0x80 - g_shakeX;
+    rd.fy = rayFromY[r] + 0x80 - g_shakeY;
+    rd.tx = rays[r].tx + 0x80 - g_shakeX;
+    rd.ty = rays[r].ty + 0x80 - g_shakeY;
+    rd.attr = rayAttr[r];
+    (void)Beam_rayDraw(&rd);
+    raySlotN[raySlotHead] = (u16)((rd.out - raySlot[raySlotHead]) >> 1);
+
+    // Las ranuras que se enseñan: las últimas, sin repetir rayo. El tope es
+    // el número de rayos que se pueden dibujar (vivos o ya dibujados), no n:
+    // con rayos muertos sin dibujar, que la rueda se salta, se enseñaba el
+    // mismo rayo en dos ranuras (lo vio el verificador).
+    {
+        u16 i, d = 0;
+
+        for (i = 0; i < n; i++)
+            if ((rays[i].kind != 3) || rayDrawn[i]) d++;
+
+        if (raySlots < BEAM_RAYS_SHOWN) raySlots++;
+        if (raySlots > d) raySlots = d;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. EL HAZ DE LASER Y MOIRE (auditoría del LASER, 2026-11-27)
+//
+// Laser.prefab es un LineRenderer de la nave hacia donde apunta (de blanco a
+// amarillo, LaserControl.showLaser). Hasta el 2026-11-27 eran 16 puntos
+// amarillos de 3x3 cada 20 px en el pool de sprites, 2 frames por disparo:
+// no se veía (informe del usuario). Ahora es una línea con los mismos tramos
+// de puntos que los rayos (Beam_rayDraw sin ruido: un trazo recto en 8
+// trozos), en blanco (PAL3, BEAM_RAY_IDX: el amarillo no está en ese índice
+// de ninguna línea de paleta). Ni un tile más: los de lineseg.png.
+//
+// Va en la tabla del VDP detrás del juego, delante de los rayos
+// (Beam_raysFlush): no le quita sitio al juego ni en la tabla ni en una línea
+// de pantalla llena. Se guarda sin la sacudida y se le suma al copiarlo, así
+// que el del LASER, que se queda donde se disparó, se dibuja una sola vez.
+// ---------------------------------------------------------------------------
+static u32 laserSlot[RAY_SLOT_ENTRIES * 2];
+static u16 laserN;
+static s16 laserX0, laserY0;        // la nave cuando se dibujó
+static s16 laserDX, laserDY;        // lo que se ha movido desde entonces
+static const s8 laserNoise[2 * (RAY_VERTS - 2)];    // sin ruido: recto
+
+void Beam_laserDraw(s16 x0, s16 y0, s16 x1, s16 y1)
+{
+    RayDraw rd;
+
+    rd.out = laserSlot;
+    rd.left = RAY_SLOT_ENTRIES;
+    rd.nz = laserNoise;
+    rd.fx = x0 + 0x80;
+    rd.fy = y0 + 0x80;
+    rd.tx = x1 + 0x80;
+    rd.ty = y1 + 0x80;
+    rd.attr = rayAttrWhite;
+    (void)Beam_rayDraw(&rd);
+    laserN = (u16)((rd.out - laserSlot) >> 1);
+    laserX0 = x0;
+    laserY0 = y0;
+    laserDX = 0;
+    laserDY = 0;
+}
+
+void Beam_laserMoveTo(s16 x0, s16 y0)
+{
+    laserDX = x0 - laserX0;
+    laserDY = y0 - laserY0;
+}
+
+void Beam_laserOff(void)
+{
+    laserN = 0;
+}
+
+// Los rayos en la tabla del VDP, desde la entrada nGame (la primera que el
+// juego deja libre) y como mucho hasta la 79, de la ranura más nueva a la más
+// vieja: devuelve cuántas. Enlazadas entre sí; la última la engancha
+// Spr_flush con lo que siga (las líneas o el final). Antes de ellos, el haz
+// de LASER y MOIRE, si se ve.
+u16 Beam_raysFlush(u16 nGame)
+{
+    u32 *d = (u32 *)&vdpSpriteCache[nGame];
+    u16 room = VDP_SAT_ENTRIES - nGame;
+    u16 link = nGame, k, slot = raySlotHead;
+
+    if (laserN && room)
+    {
+        // Lo que se ha movido la nave (Beam_laserMoveTo) menos la sacudida
+        // de este frame, con signo: x e y son la palabra baja de cada mitad
+        // de la entrada y no se salen de 0..511, así que sumar el
+        // desplazamiento extendido a 32 bits no toca ni el atributo ni el
+        // tamaño.
+        const u32 ky = (u32)(s32)(laserDY - g_shakeY) << 16;
+        const u32 kx = (u32)(s32)(laserDX - g_shakeX);
+        const u32 *s = laserSlot;
+        u16 m = (laserN > room) ? room : laserN;
+
+        room -= m;
+        while (m--)
         {
-            // Vector3.Lerp(nave, objetivo, i / 8) con i = 2d, más el ruido.
-            const s16 x = ox + ((dx * (s16)d) >> 2) + (s16)(random() % (2 * ML_RAY_NOISE + 1)) - ML_RAY_NOISE;
-            const s16 y = oy + ((dy * (s16)d) >> 2) + (s16)(random() % (2 * ML_RAY_NOISE + 1)) - ML_RAY_NOISE;
-
-            if (MDSPR_OFFSCREEN(x + DOT_SPR_OFF, y + DOT_SPR_OFF)) sprHide(rayDot[slot]);
-            else
-            {
-                sprPos(rayDot[slot], x + DOT_SPR_OFF, y + DOT_SPR_OFF);
-                sprAnim(rayDot[slot], color);
-                sprTile(rayDot[slot], dotTile[color]);
-            }
-            slot++;
+            *d++ = (*s++ + ky) | ++link;
+            *d++ = *s++ + kx;
         }
     }
 
+    for (k = 0; (k < raySlots) && room; k++)
     {
-        const u16 shown = slot;
+        const u32 *s = raySlot[slot];
+        u16 m = raySlotN[slot];
 
-        while (slot < rayShown) sprHide(rayDot[slot++]);
-        rayShown = shown;
-        tailRefresh();
+        if (m > room) m = room;
+        room -= m;
+        while (m--)
+        {
+            *d++ = *s++ | ++link;
+            *d++ = *s++;
+        }
+        slot = slot ? slot - 1 : BEAM_RAYS_SHOWN - 1;
     }
+    return link - nGame;
 }
 
 void Beam_updateRays(fix16 px, fix16 py)

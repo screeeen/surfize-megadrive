@@ -40,7 +40,10 @@
 // En el bloque 12 llegaron a 316 (la estela se lleva 13 y las líneas a las
 // holo pasaron de 30 puntos a 40); desde su quinta entrega las líneas ya no
 // van en el pool (tienen su trozo de la tabla del VDP, ver src/beam.c) y
-// quedan 276. Spr_check para el juego al arrancar si se pasa.
+// quedan 276; desde el 2026-11-27 los rayos tampoco (Beam_raysFlush), ni
+// los 16 puntos del haz de LASER y MOIRE (auditoría del LASER: van con los
+// rayos), y quedan 231 (medido, sprPoolCount). Spr_check para el juego al
+// arrancar si se pasa.
 #define MDSPR_POOL      288
 
 // OJO AL ORDEN DE LOS CAMPOS: los ocho primeros bytes son, byte a byte, una
@@ -84,21 +87,6 @@ void Spr_flush(void);
 u16 Spr_satUsed(void);
 u16 Spr_satGame(void);
 u16 Spr_allocated(void);
-
-// La COLA del pool: un tramo de ranuras, al final de todo, que casi siempre
-// está entero aparcado (los 33 puntos de los rayos; hasta la cuarta entrega
-// del bloque 12 también los 40 de las líneas a las holo). Recorrer una ranura aparcada cuesta 44 ciclos (ver la auditoría,
-// "El montador de sprites en ensamblador"), así que el montador se salta la
-// cola más allá de lo que su dueño diga que puede estar a la vista.
-// Spr_tailBegin y Spr_tailEnd rodean su reparto; Spr_tailVisible lo llama el
-// dueño cada vez que cambia, con cuántas ranuras de la cola hay que recorrer
-// desde su principio (0: ninguna; 0xFFFF: todas).
-void Spr_tailBegin(void);
-void Spr_tailEnd(void);
-void Spr_tailVisible(u16 count);
-// Cuántos sprites de la cola hay a la vista (un sprite de hardware cada
-// uno): no cuentan para la rotación por franjas llenas (Spr_flush).
-void Spr_tailEntries(u16 count);
 
 // Para el juego con un mensaje si se han pedido más ranuras de las que hay
 // (las que no caben van al sumidero y no se ven). Se llama al acabar de
@@ -169,6 +157,13 @@ static FORCE_INLINE void sprTile(MDSpr *s, u16 tileIndex)
     s->attr = (s->attr & ~TILE_INDEX_MASK) | tileIndex;
 }
 
+// Cambia de línea de paleta (PAL0..PAL3). Lo usa la nave holo, que inerte va
+// en otra línea (ver inc/bg.h, BG_HOLO_IDX).
+static FORCE_INLINE void sprPal(MDSpr *s, u16 pal)
+{
+    s->attr = (s->attr & ~TILE_ATTR_PALETTE_MASK) | TILE_ATTR(pal, FALSE, FALSE, FALSE);
+}
+
 // El pool y su cuenta los lee también src/spr_a.s, así que no son estáticos.
 extern MDSpr sprPool[];
 extern u16   sprPoolCount;
@@ -201,6 +196,45 @@ static FORCE_INLINE void sprSetFrame(MDSpr *s, const AnimationFrame *f)
 static FORCE_INLINE void sprAnimFrame(MDSpr *s, u16 anim, u16 frame)
 {
     sprSetFrame(s, s->def->animations[anim]->frames[frame]);
+}
+
+// Un frame ya resuelto: lo que sprAnimFrame + sprTile calculan al vuelo
+// (buscar el frame en la definición, mirar su reparto y poner el tile), hecho
+// una vez al cargar. Para quien cambia de frame en cada frame y para cada
+// sprite, como la metralla, que sortea color y tamaño 50 veces por segundo
+// entre ocho combinaciones fijas. sprSetLook deja el sprite exactamente como
+// lo dejaban aquellas dos.
+typedef struct
+{
+    const AnimationFrame *frame;
+    u16 parts;                      // como en MDSpr
+    u16 sizeLink;                   // sólo si single
+    u16 tile;
+    bool single;                    // la marca de rescomp (numSprite < 0)
+} SprLook;
+
+static FORCE_INLINE void sprLookInit(SprLook *l, const SpriteDefinition *def,
+                                     u16 anim, u16 frame, u16 tile)
+{
+    const AnimationFrame *f = def->animations[anim]->frames[frame];
+    MDSpr tmp;
+
+    tmp.sizeLink = 0;
+    sprSetFrame(&tmp, f);
+    l->frame = tmp.frame;
+    l->parts = tmp.parts;
+    l->sizeLink = tmp.sizeLink;
+    l->tile = tile;
+    l->single = (f->numSprite < 0);
+}
+
+static FORCE_INLINE void sprSetLook(MDSpr *s, const SprLook *l)
+{
+    s->frame = l->frame;
+    s->parts = l->parts;
+    // sprSetFrame sólo reescribe el tamaño en el caso de un sprite alineado.
+    if (l->single) s->sizeLink = l->sizeLink;
+    sprTile(s, l->tile);
 }
 
 static FORCE_INLINE void sprAnim(MDSpr *s, u16 anim)

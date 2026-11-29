@@ -27,10 +27,28 @@ void Player_padDelta(u16 pad, fix16 *dx, fix16 *dy)
     // normalizar la diagonal. Izquierda y derecha a la vez se anulan.
     *dx = 0;
     *dy = 0;
+#if PLAYER_MOVE_ML
+    {
+        // MonsterLite con la diagonal normalizada (Q7): 4 px/f en las ocho
+        // direcciones. Izquierda y derecha a la vez se anulan.
+        s16 sx = 0, sy = 0;
+        fix16 v;
+
+        if (pad & BUTTON_LEFT)  sx--;
+        if (pad & BUTTON_RIGHT) sx++;
+        if (pad & BUTTON_UP)    sy--;
+        if (pad & BUTTON_DOWN)  sy++;
+
+        v = (sx && sy) ? ML_PLAYER_SPEED_DIAG : ML_PLAYER_SPEED;
+        if (sx) *dx = (sx < 0) ? -v : v;
+        if (sy) *dy = (sy < 0) ? -v : v;
+    }
+#else
     if (pad & BUTTON_LEFT)  *dx -= PLAYER_ACC;
     if (pad & BUTTON_RIGHT) *dx += PLAYER_ACC;
     if (pad & BUTTON_UP)    *dy -= PLAYER_ACC;
     if (pad & BUTTON_DOWN)  *dy += PLAYER_ACC;
+#endif
 }
 
 void Player_update(Player *p, u16 pad)

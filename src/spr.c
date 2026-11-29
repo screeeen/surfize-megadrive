@@ -9,13 +9,7 @@
 // porque el montador sólo recorre hasta poolCount.
 MDSpr sprPool[MDSPR_POOL + 1];
 u16   sprPoolCount;
-// Las que recorre el montador este frame: todas, o todas menos la COLA si la
-// cola está entera aparcada (ver Spr_tailBegin).
-u16   sprWalkCount;
 static u16   sprWanted;     // las pedidas, quepan o no
-static u16   tailStart, tailEnd;
-static u16   tailWalk = 0xFFFF;    // ranuras de la cola a recorrer
-static u16   tailEntries;          // sprites de la cola a la vista
 static u16   satUsed;          // entradas en la lista: las del juego y las de las líneas
 static u16   satGame;          // las del juego
 
@@ -52,10 +46,6 @@ u16 Spr_satUsed(void)   { return satUsed; }
 u16 Spr_satGame(void)   { return satGame; }
 u16 Spr_allocated(void) { return sprPoolCount; }
 
-void Spr_tailBegin(void)          { tailStart = sprPoolCount; }
-void Spr_tailEnd(void)            { tailEnd = sprPoolCount; }
-void Spr_tailVisible(u16 count)    { tailWalk = count; }
-void Spr_tailEntries(u16 count)    { tailEntries = count; }
 
 void Spr_check(void)
 {
@@ -95,7 +85,7 @@ u16 Spr_build(void)
 {
     VDPSprite *vs = vdpSpriteCache;
     const MDSpr *s = sprPool;
-    u16 left = sprWalkCount;
+    u16 left = sprPoolCount;
     u16 n = 0;
 
     while (left--)
@@ -267,12 +257,7 @@ static void rotate(u16 n, u16 nr, u16 after)
 
 void Spr_flush(void)
 {
-    u16 n, k, after, len;
-
-    // La cola sólo se recorta si de verdad es lo último del pool, y sólo
-    // hasta donde diga su dueño que puede haber algo a la vista.
-    sprWalkCount = ((tailEnd == sprPoolCount) && (tailWalk < (tailEnd - tailStart)))
-                       ? (tailStart + tailWalk) : sprPoolCount;
+    u16 n, r, k, after, len;
 
     // El bucle va en ensamblador (src/spr_a.s): es el mas repetido del juego
     // y el struct esta ordenado para que la entrada se copie de un tiron.
@@ -288,16 +273,24 @@ void Spr_flush(void)
         n = 1;
     }
 
-    // Las líneas a las holo, con lo que haya dejado libre el juego: van
+    // El haz de LASER y MOIRE y los rayos de MonsterLite, si los hay, con lo
+    // que haya dejado libre el juego: en las entradas n a n + r - 1, detrás de las suyas en la lista
+    // (ver Beam_raysFlush). Y las líneas a las holo, con lo que quede: van
     // DETRÁS de todo en la lista (entran por la entrada 79, ver src/beam.c),
     // así que ni le quitan sitio en la tabla al juego ni, si una línea de
     // pantalla se llena, le quitan a él los sprites de esa línea: lo que se
     // pierde es de ellas. Su trozo de la tabla ya está montado y sólo se
     // sube (en el mismo DMA) lo que cambia.
-    k = Beam_linesFlush(n, &len);
+    r = Beam_raysFlush(n);
+    k = Beam_linesFlush(n + r, &len);
     after = k ? (SAT_MAX_SIZE - 1) : 0;
 
-    // Fin de la lista del juego: sigue por las líneas, o se acaba.
+    // Fin de la lista del juego: sigue por los rayos, las líneas, o se acaba.
+    if (r)
+    {
+        vdpSpriteCache[n + r - 1].link = after;
+        after = n;
+    }
     vdpSpriteCache[n - 1].link = after;
 
     // La comprobación cuesta (medido: con el caso peor, que va justo al
@@ -306,17 +299,16 @@ void Spr_flush(void)
     // cuarto; el resultado vale para los cuatro siguientes: un atasco dura
     // mucho más que eso.
     //
-    // Los sprites de la cola (los rayos) van al final de los del juego: si
-    // una franja se llena, los que se pierden son ellos (y antes, las
-    // líneas). Así que no cuentan para decidir si hay que rotar, ni rotan.
-    // Si la tabla llegó al tope de 80 no se sabe cuántos de la cola
-    // entraron: se mira todo, como antes. Las líneas no cuentan nunca.
+    // Los rayos (entradas n a n + r - 1) y las líneas no cuentan nunca ni
+    // rotan: la rotación sólo mueve las entradas 1 a n - 1 del juego y la
+    // última de ellas sigue por 'after'. (Hasta el 2026-11-27 había además
+    // una "cola" del pool, los puntos de los rayos, que tampoco contaba.)
     if (n > 2)
     {
         static u8 check;
         static bool over, early;
         static u16 nrCycle;
-        const u16 nr = ((n < SAT_MAX_SIZE) && (tailEntries < n)) ? (n - tailEntries) : n;
+        const u16 nr = n;
         const u16 q = check++ & 3;
         u16 a, b;
 
@@ -324,8 +316,10 @@ void Spr_flush(void)
         // de cada frame, que cambia: se contaban entradas dos veces o
         // ninguna), recortados a las que haya este frame.
         if (q == 0) { nrCycle = nr; early = FALSE; }
-        a = (u16)((nrCycle * q) >> 2);
-        b = (u16)((nrCycle * (q + 1)) >> 2);
+        // Producto de 16x16 (mulu.w): con int el compilador llamaba a
+        // __mulsi3. nrCycle <= 80 y q <= 4: el resultado es el mismo.
+        a = (u16)(((u32)(u16)nrCycle * (u16)q) >> 2);
+        b = (u16)(((u32)(u16)nrCycle * (u16)(q + 1)) >> 2);
         if (b > nr) b = nr;
         if (a > b) a = b;
 
@@ -341,8 +335,8 @@ void Spr_flush(void)
         if (over) rotate(n, nr, after);
     }
 
-    satGame = n;
-    satUsed = n + k;
+    satGame = n + r;
+    satUsed = n + r + k;
 
     // Sin copia intermedia: la cola se vacia en el vblank y la tabla no se
     // vuelve a tocar hasta el frame siguiente, despues de ese vaciado.

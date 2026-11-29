@@ -368,6 +368,17 @@ bool Enemy_hitPoint(s16 x, s16 y, s16 dmg, bool *killed)
     return FALSE;
 }
 
+void Enemy_pointBox(CollBox *b)
+{
+    const s16 w = COLL_CIRCLE_WINDOW(ML_SPIDER_REACH);
+    u16 n;
+
+    Coll_boxClear(b);
+
+    for (n = 0; n < liveCount; n++)
+        Coll_boxAdd(b, liveX[n] - w, liveY[n] - w, liveX[n] + w, liveY[n] + w);
+}
+
 bool Enemy_damageNoKill(s16 x, s16 y, s16 w, s16 h, s16 dmg)
 {
     u16 n;

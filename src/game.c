@@ -102,6 +102,38 @@ static MDSpr *playerSprite;
 // durante los primeros 40 f: ni se ve, ni dispara, ni choca).
 static u16 startFrames;
 static u16 waveTimer;
+// Pausa entre niveles (LEVEL_PAUSE, decisión del usuario del 2026-11-27):
+// progresiva para no cortar el ritmo de los primeros niveles, que llegan cada
+// 2-4 bajas. Por nivel al que se sube (desde 'from' hasta el siguiente):
+//   wait     frames de espera con la arena ya limpia (0: la oleada sale en
+//            cuanto se limpia)
+//   timeout  frames como mucho esperando a que se limpie (0: sin tope); evita
+//            que un enemigo escondido congele las pausas ligeras
+// Los niveles por debajo del primero no paran: el mensaje dura sus 155 f de
+// MonsterLite y las oleadas siguen.
+#if LEVEL_PAUSE
+typedef struct
+{
+    u16 from;
+    u16 wait;
+    u16 timeout;
+} LevelPause;
+
+static const LevelPause levelPauses[] =
+{
+    {  5,   0, 500 },   // 5-6: ligera, sólo hasta limpiar (10 s como mucho)
+    {  7,  25,   0 },   // 7: 0,5 s
+    {  8,  50,   0 },   // 8: 1 s
+    {  9,  75,   0 },   // 9: 1,5 s
+    { 10, 100,   0 },   // 10 en adelante: 2 s
+};
+
+// levelHold mientras no se sacan oleadas; levelClearF cuenta los frames con
+// la arena vacía y levelHoldF los de la pausa entera.
+static bool levelHold;
+static u16  levelClearF, levelHoldF;
+static u16  levelWait, levelTimeout;
+#endif
 static bool playerIn;
 
 // El tiempo parado sin B (Q8): frames de partida que lleva el "ARENA!" (la
@@ -163,6 +195,11 @@ void Game_checkWeapons(void)
     // neu_swarm2_40 pone aquí nextWeapon = 're' (una cadena: el menú enseña
     // "NEXT re"). Se porta con la marca NEXT_WEAPON_DONE, que el menú pinta así.
     if (g_maxKills > TRI_ENABLED)      { avail |= 1 << WPN_PARA; next = NEXT_WEAPON_DONE; }
+#if TEST_ALL_WEAPONS
+    // Prueba temporal (inc/arena.h): todas a la vista.
+    avail = (1 << WPN_COUNT) - 1;
+    next = NEXT_WEAPON_DONE;
+#endif
 
     g_weaponsAvail = avail;
     g_nextWeapon = next;
@@ -410,20 +447,49 @@ static void scoreKills(u16 killed, u16 snakeKills)
     Game_checkWeapons();
 }
 
+// Puntuación a la que se sube de nivel: g_factorLevel * (g_level + 1).
+// Sólo la escriben Game_levelUpgrade y el inicio de partida, que son los
+// únicos que cambian g_level y g_factorLevel.
+static u32 levelNext = 2;
+
 bool Game_levelUpgrade(void)
 {
     // "if (kills / factorLevel > level)": con enteros, kills / f > level es
     // lo mismo que kills >= f * (level + 1), que evita dividir en cada frame.
     // La división sólo se hace cuando de verdad sube.
-    if (g_score < (g_factorLevel * (u32)(g_level + 1))) return FALSE;
+    //
+    // El umbral f * (level + 1) se guarda en levelNext y sólo se recalcula
+    // cuando cambian level o f: la multiplicación de 32 bits llamaba a
+    // __mulsi3 en cada frame (séptima entrega, docs/PORT_AUDIT_GML.md).
+    if (g_score < levelNext) return FALSE;
 
     g_level = (u16)(g_score / g_factorLevel);
     g_factorLevel <<= 1;
+    levelNext = g_factorLevel * (u32)(g_level + 1);
     // Bloque 10: los logros de los niveles 5, 10 y 15.
     Achieve_level(g_level);
     // globales.showNewLevel = true y ChangeLevelWait: el mensaje de nivel.
     // (setCameraLevelColor no se porta: Q16, ver docs/PORT_AUDIT_GML.md.)
     HUD_levelUp();
+#if LEVEL_PAUSE
+    {
+        const LevelPause *p = NULL;
+        u16 i;
+
+        for (i = 0; i < (sizeof(levelPauses) / sizeof(levelPauses[0])); i++)
+            if (g_level >= levelPauses[i].from) p = &levelPauses[i];
+
+        if (p)
+        {
+            levelHold = TRUE;
+            levelClearF = 0;
+            levelHoldF = 0;
+            levelWait = p->wait;
+            levelTimeout = p->timeout;
+            HUD_levelHold(TRUE);
+        }
+    }
+#endif
     return TRUE;
 }
 
@@ -485,10 +551,12 @@ void Game_init(void)
     Pow_initAll();
     // La estela de la nave (bloque 12), por debajo de casi todo.
     Trail_init();
-    // Los puntos de las líneas, los últimos: por debajo de todo y los
-    // primeros en caer si una línea de pantalla se llena (ver src/beam.c).
-    // Además son la cola del pool que el montador se salta cuando no hay
-    // ninguno a la vista (inc/spr.h).
+    // El aro de recoger una nave holo (2026-11-27): lo último del pool, que
+    // es lo primero que se cae si la tabla del VDP se llena.
+    Effect_initHoloRing();
+    // Los tiles de los tramos de las líneas a las holo y de los rayos. Ni
+    // unas ni otros van ya en el pool: tienen su sitio en la tabla del VDP
+    // detrás de todo el juego (ver Beam_raysFlush y Beam_linesFlush).
     Beam_initDots();
     // Todo repartido: si no cabe en la VRAM, mejor parar aquí que pintar basura.
     VTile_check();
@@ -503,6 +571,14 @@ void Game_init(void)
     // WBLOCK, gratis y siempre comprada; el arma de una instalación nueva.
     g_weaponsBought = 1 << WPN_WBLOCK;
     g_weaponIndex = WPN_WBLOCK;
+#if TEST_ALL_WEAPONS
+    // Prueba temporal (inc/arena.h): todas compradas y con munición.
+    g_weaponsBought = WPN_ML_MASK;
+    {
+        u16 w;
+        for (w = 0; w < WPN_COUNT; w++) g_ammo[w] = TEST_WEAPON_AMMO;
+    }
+#endif
     // Bloque 10: sin logros (en RAM, como el resto del progreso).
     Achieve_init();
     // El progreso (récord, saldo, armas compradas, arma equipada, sonido y
@@ -588,11 +664,17 @@ void Game_start(void)
     startFrames = 0;
     waveTimer = 0;
     graceFrames = 0;
+#if LEVEL_PAUSE
+    levelHold = FALSE;
+    levelClearF = 0;
+    levelHoldF = 0;
+#endif
 
     // toGame(): "globales.kills = 0; globales.level = 1; factorLevel = 1"
     g_score = 0;
     g_level = 1;
     g_factorLevel = 1;
+    levelNext = 2;      // g_factorLevel * (g_level + 1)
     g_kills = 0;
     // Munición del arma elegida. En MonsterLite hay un contador por arma
     // (WeaponsController.bullets[5]) que no se reinicia al empezar partida:
@@ -809,6 +891,35 @@ static bool startSequence(void)
         }
     }
 
+#if LEVEL_PAUSE
+    // Pausa entre niveles: sin oleadas hasta que la arena lleva levelWait
+    // frames vacía (o se acaba levelTimeout); entonces se quita el mensaje y
+    // la primera oleada sale en ese mismo frame.
+    if (levelHold)
+    {
+        bool go;
+
+        if ((Enemy_countAlive() + Snake_countType(SNAKE_TYPE_1)
+             + Snake_countType(SNAKE_TYPE_2)) != 0)
+        {
+            levelClearF = 0;
+            go = FALSE;
+        }
+        else go = (++levelClearF >= levelWait);
+
+        if (levelTimeout && (++levelHoldF >= levelTimeout)) go = TRUE;
+
+        if (go)
+        {
+            levelHold = FALSE;
+            HUD_levelHold(FALSE);
+            waveTimer = 0;
+        }
+
+        if (levelHold) return playerIn;
+    }
+#endif
+
     if (startFrames >= ML_START_SNAKE_F)
     {
         if (waveTimer == 0)
@@ -1011,7 +1122,7 @@ static void playUpdate(u16 pad)
                 static const u8 cadence[WPN_COUNT] =
                 {
                     ML_SHOT_WBLOCK_F, ML_SHOT_LASER_F, ML_SHOT_TWAY_F,
-                    SHOOT_INT_WEAPON, SHOOT_INT_WEAPON,
+                    SHOOT_INT_WEAPON, PARA_GML ? SHOOT_INT_WEAPON : PARA_SHOT_F,
                     ML_SHOT_CIRCULAR_F, ML_SHOT_MOIRE_F
                 };
 
@@ -1115,6 +1226,10 @@ static void playUpdate(u16 pad)
                     // bombaAmarilla y "RAYS", mezcladas en una muestra.
                     Audio_sfx(SFX_ML_RAYS_MIX);
                     MLPow_startRays(player.e.x, player.e.y);
+                    // Se ven desde el frame siguiente: el Sleep va antes de
+                    // crearlos, así que la pantalla congelada es la de antes
+                    // (ver Beam_raysDefer).
+                    Beam_raysDefer();
                     // Bloque 10: usar unos rayos.
                     Achieve_unlock(ACH_USE_RAYS);
                     Shake_small(ML_SHAKE_RAYS_F);
