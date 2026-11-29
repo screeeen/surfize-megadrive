@@ -27,3 +27,12 @@ include $(GDK)/makefile.gen
 FLAGS_STAMP := out/flags.stamp
 $(shell mkdir -p out; echo '$(EXTRA_FLAGS)' | cmp -s - $(FLAGS_STAMP) || echo '$(EXTRA_FLAGS)' > $(FLAGS_STAMP))
 $(OBJS): $(FLAGS_STAMP)
+
+# rescomp no escribe reglas vacías para los ficheros de los que depende cada
+# recurso (lo que hace -MP en gcc): si se borra o renombra un .wav o un .png,
+# el out/release/_deps/res/*.d viejo lo sigue pidiendo y make 3.81 sale con
+# código 2 sin decir nada. Con estas reglas vacías, un fichero que ya no está
+# en el .d deja de importar, y uno que falte de verdad lo sigue diciendo
+# rescomp (2026-11-29, al quitar sfxDust.wav).
+%.wav: ;
+%.png: ;

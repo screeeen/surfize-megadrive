@@ -18,6 +18,25 @@
 // rayos.
 static const s16 boxHalf[4] = { ML_ITEM_HALF, ML_BOMB_HALF, ML_ITEM_HALF, ML_RAYS_HALF };
 
+// Descarte previo de Pow_collect, en X (2026-11-29, ver "Jugador" en
+// docs/PORT_AUDIT_GML.md). Coll_circleBox contra la caja [x - h, x + h - 1]
+// sólo acepta si la distancia en X al borde es menor que el alcance, o sea
+// cx - x en [-h - (reach - 1), h - 1 + (reach - 1)]. Con h la mayor media
+// caja, una sola resta y una comparación sin signo descartan lo que
+// Coll_circleBox descartaría igual; lo que pasa se sigue preguntando entero.
+// Mismo resultado y mismo orden de recorrido (comprobado de forma exhaustiva
+// para cada media caja con dx en +-200 y dy en +-64: 0 diferencias).
+#define COLLECT_HALF    ML_ITEM_HALF
+#define COLLECT_LO      (COLLECT_HALF + COLL_CIRCLE_WINDOW(ML_PLAYER_REACH))
+#define COLLECT_SPAN    ((2 * COLLECT_HALF) + (2 * COLL_CIRCLE_WINDOW(ML_PLAYER_REACH)) - 1)
+_Static_assert((ML_BOMB_HALF <= COLLECT_HALF) && (ML_RAYS_HALF <= COLLECT_HALF),
+               "COLLECT_HALF tiene que ser la mayor de boxHalf");
+
+static FORCE_INLINE bool collectNearX(s16 cx, s16 x)
+{
+    return (u16)(cx - x + COLLECT_LO) <= (u16)COLLECT_SPAN;
+}
+
 // El dibujo va centrado en el origen de la instancia, como en el original.
 #define POW_SPR_OFF (-(GROUND_CELL / 2))
 
@@ -350,8 +369,9 @@ bool Pow_spawnML(u8 type, fix16 x, fix16 y)
     return TRUE;
 }
 
-// La munición de un paquete de cada arma: los valores del prefab de
-// MonsterLite y, para PIVOT y PARA, los del GML. En el orden de inc/weapon.h.
+// La munición de un paquete de cada arma (inc/arena.h: ML_AMMO_*, AMMO_PIVOT,
+// AMMO_PARA; WBLOCK y TWAY del prefab de MonsterLite, el resto del usuario
+// del 2026-11-29). En el orden de inc/weapon.h.
 static const u16 packAmmo[WPN_COUNT] = { ML_AMMO_WBLOCK, ML_AMMO_LASER, ML_AMMO_TWAY,
                                          AMMO_PIVOT, AMMO_PARA,
                                          ML_AMMO_CIRCULAR, ML_AMMO_MOIRE };
@@ -378,6 +398,7 @@ bool Pow_collect(s16 cx, s16 cy, u8 weaponIndex, PowerPickup *out)
         CoinItem *c = &coins[i];
 
         if (!c->alive || c->flying) continue;
+        if (!collectNearX(cx, F2I(c->x))) continue;
 
         if (!Coll_circleBox(cx, cy, ML_PLAYER_R2, ML_PLAYER_REACH,
                             F2I(c->x) - ML_ITEM_HALF, F2I(c->y) - ML_ITEM_HALF,
@@ -399,6 +420,7 @@ bool Pow_collect(s16 cx, s16 cy, u8 weaponIndex, PowerPickup *out)
         const bool pack = (p->type == POW_PACK);
 
         if (!p->alive || p->lifted) continue;
+        if (!collectNearX(cx, p->x)) continue;
 
         // Cada uno con su caja de MonsterLite, centrada.
         {

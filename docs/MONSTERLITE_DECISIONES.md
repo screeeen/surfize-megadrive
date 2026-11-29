@@ -152,7 +152,7 @@ Respuestas a las preguntas abiertas de `docs/MONSTERLITE_GAP.md` §6. Mandan sob
 
 - Los gusanos van un 10 % más lentos en todos los niveles (velocidad sorteada × 9/10). Detalle en `docs/PORT_AUDIT_GML.md`, "Gusanos un 10 % más lentos".
 - El aro de recoger una nave holo, **cerrado** (sin huecos en ningún frame) y en el azul de la holo activa: crece de 9 a 14 px de radio en medio segundo y parpadea al final. Detalle en `docs/PORT_AUDIT_GML.md`, "Recoger una nave holo: el aro".
-- Al comprar un arma en la tienda, trae la munición de **un paquete** de esa arma (LASER 4, TWAY 10, CIRCULAR 4, MOIRE 3). Invención: MonsterLite no da munición al comprar. Ver `docs/PORT_AUDIT_GML.md`, auditoría del LASER.
+- Al comprar un arma en la tienda, trae la munición de **un paquete** de esa arma (entonces LASER 4, TWAY 10, CIRCULAR 4, MOIRE 3; desde el 2026-11-29, los valores nuevos de más abajo). Invención: MonsterLite no da munición al comprar. Ver `docs/PORT_AUDIT_GML.md`, auditoría del LASER.
 
 ## Decisiones del 2026-11-29
 

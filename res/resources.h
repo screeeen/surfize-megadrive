@@ -6,7 +6,7 @@
 extern const u8 sfxShot[31232];
 extern const u8 sfxLaser[6400];
 extern const u8 sfxAranaMorte[55040];
-extern const u8 sfxDust[6912];
+extern const u8 sfxAranaDust[31232];
 extern const u8 musMenu[340992];
 extern const u8 spk0[14336];
 extern const u8 spk1[18176];
@@ -23,7 +23,7 @@ extern const u8 mlPowUp[16896];
 extern const u8 mlRepetea[11520];
 extern const u8 mlArena[69376];
 extern const u8 mlAwesome[29952];
-extern const u8 mlCaralludo[19200];
+extern const u8 mlCaralludo[19456];
 extern const u8 mlDing[256];
 extern const u8 mlBtnShort[1792];
 extern const u8 mlBtnLong[5120];

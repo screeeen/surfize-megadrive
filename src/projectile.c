@@ -123,6 +123,13 @@ static u16   triTimer[MAX_PROJECTILES];
 // Naves holo en el pool: casi siempre ninguna, y así lo que las busca no
 // recorre el pool entero (el caso peor va al borde del frame).
 static u16 holoN;
+// De ellas, las inertes (released == 0): las únicas que miran Proj_holoTouch
+// y Proj_tickFrozen. Con las 10 activas es 0 y esos recorridos no se hacen,
+// y si hay alguna paran en cuanto la han visto. Lo mantienen spawn (nace
+// inerte), Proj_spawnHolo (la activa al nacer), Proj_holoTouch (la activa),
+// hide (muere) y Proj_initAll: los únicos sitios que cambian el type o el
+// released de una holo (2026-11-29, ver "Jugador" en docs/PORT_AUDIT_GML.md).
+static u16 holoInert;
 // Cambia cada vez que una holo nace, se activa o muere: las líneas a las holo
 // (src/beam.c) sólo vuelven a pedir posiciones entonces, porque las holo no
 // se mueven.
@@ -145,7 +152,12 @@ u16 Proj_takeBulletKills(void)
 
 static void hide(u16 i)
 {
-    if (projs[i].type == PROJ_TRI) { holoN--; holoStamp++; }
+    if (projs[i].type == PROJ_TRI)
+    {
+        holoN--;
+        if (!projs[i].released) holoInert--;
+        holoStamp++;
+    }
     projs[i].type = PROJ_NONE;
     sprHide(projs[i].sprite);
 }
@@ -203,7 +215,7 @@ static s16 spawn(u8 type, fix16 x, fix16 y, fix16 angle, fix16 speed, u16 life)
                     (((type == PROJ_BOMB) || (type == PROJ_RAY) ||
                       (type == PROJ_OPTION) || (type == PROJ_CIRC))
                          ? 0 : Entity_angleFrame8(angle));
-    if (type == PROJ_TRI) { triTimer[i] = ML_HOLO_FIRST_F; holoN++; holoStamp++; }
+    if (type == PROJ_TRI) { triTimer[i] = ML_HOLO_FIRST_F; holoN++; holoInert++; holoStamp++; }
 
     // Sólo dibujo (2026-11-27): la holo nace inerte y va en la línea del
     // fondo, donde su azul (índice BG_HOLO_IDX) es azul claro; todo lo demás,
@@ -253,6 +265,7 @@ void Proj_initAll(void)
     beamShown = FALSE;
     pivotAlive = FALSE;
     holoN = 0;
+    holoInert = 0;
     holoStamp++;
     projTop = 0;
 }
@@ -310,7 +323,11 @@ bool Proj_spawnHolo(fix16 x, fix16 y, bool active)
     if (i < 0) return FALSE;
 
     projs[i].released = active ? 1 : 0;
-    if (active) sprPal(projs[i].sprite, PAL1);
+    if (active)
+    {
+        holoInert--;
+        sprPal(projs[i].sprite, PAL1);
+    }
     return TRUE;
 }
 
@@ -363,9 +380,12 @@ void Proj_holoContact(void)
 bool Proj_holoTouch(s16 px, s16 py)
 {
     bool any = FALSE;
+    u16 left = holoInert;
     u16 i;
 
-    if (holoN == 0) return FALSE;
+    // Sólo las inertes se activan: sin ninguna no hay nada que mirar, y
+    // vistas todas, lo que queda del pool no tiene ninguna.
+    if (left == 0) return FALSE;
 
     for (i = 0; i < projTop; i++)
     {
@@ -377,17 +397,22 @@ bool Proj_holoTouch(s16 px, s16 py)
         // que multiplicar, y cuando hay que hacerlo cabe en 16 bits.
         dx = F2I(projs[i].x) - px;
         dy = F2I(projs[i].y) - py;
-        if ((dx >= ML_HOLO_TOUCH_R) || (dx <= -ML_HOLO_TOUCH_R) ||
-            (dy >= ML_HOLO_TOUCH_R) || (dy <= -ML_HOLO_TOUCH_R)) continue;
-        if ((u16)((dx * dx) + (dy * dy)) >= ML_HOLO_TOUCH_R2) continue;
+        if ((dx < ML_HOLO_TOUCH_R) && (dx > -ML_HOLO_TOUCH_R) &&
+            (dy < ML_HOLO_TOUCH_R) && (dy > -ML_HOLO_TOUCH_R) &&
+            ((u16)((dx * dx) + (dy * dy)) < ML_HOLO_TOUCH_R2))
+        {
+            projs[i].released = 1;
+            holoInert--;
+            holoStamp++;
+            any = TRUE;
+            // Sólo dibujo (2026-11-27): el aro de recogida (inc/effect.h) y
+            // su color de siempre, en PAL1 (inerte iba en la del fondo,
+            // inc/bg.h).
+            Effect_holoRing(projs[i].x, projs[i].y);
+            sprPal(projs[i].sprite, PAL1);
+        }
 
-        projs[i].released = 1;
-        holoStamp++;
-        any = TRUE;
-        // Sólo dibujo (2026-11-27): el aro de recogida (inc/effect.h) y su
-        // color de siempre, en PAL1 (inerte iba en la del fondo, inc/bg.h).
-        Effect_holoRing(projs[i].x, projs[i].y);
-        sprPal(projs[i].sprite, PAL1);
+        if (--left == 0) break;
     }
 
     return any;
@@ -395,14 +420,16 @@ bool Proj_holoTouch(s16 px, s16 py)
 
 void Proj_tickFrozen(void)
 {
-    u16 i;
+    u16 i, left;
 
     if (holoN == 0) return;
     holoTick++;
 
-    for (i = 0; i < projTop; i++)
+    // Sólo giran las inertes (ver Proj_holoTouch).
+    for (i = 0, left = holoInert; (left > 0) && (i < projTop); i++)
     {
         if ((projs[i].type != PROJ_TRI) || projs[i].released) continue;
+        left--;
 
         projs[i].orbit += ML_HOLO_SPIN;
         if (((holoTick + i) & 7) == 0)
@@ -1128,10 +1155,20 @@ u16 Proj_update(u16 *snakeKills)
         if ((projs[i].type == PROJ_THIN) || (projs[i].type == PROJ_WBLOCK) ||
             (projs[i].type == PROJ_3WAY))
         {
+            const s16 w = boxW[projs[i].type];
             bool gone;
 
-            kills += hitML(i, bx, by, snakeKills, &gone);
-            if (gone) { hide(i); continue; }
+            // Las dos cajas de descarte de hitML, aquí delante: fuera de las
+            // dos, hitML no toca nada, devuelve 0 y deja gone a FALSE, así
+            // que la llamada sobra. Con las holo disparando eran ~5 llamadas
+            // por frame de ~500 ciclos para nada (2026-11-29, ver "Jugador"
+            // en docs/PORT_AUDIT_GML.md).
+            if (Coll_boxTouchesRect(&hitSpiderBox, bx, by, w, w) ||
+                Coll_boxTouchesRect(&hitHeadBox, bx, by, w, w))
+            {
+                kills += hitML(i, bx, by, snakeKills, &gone);
+                if (gone) { hide(i); continue; }
+            }
             place(i);
             continue;
         }

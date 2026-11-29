@@ -2493,7 +2493,7 @@ Decisiones que aplica: Q9 tal como la matizó el usuario al cerrar el bloque 2 (
 - **Balas** (fina y gorda): 12 px/f, caja de 16×16 centrada, mueren al salir de pantalla. **Atraviesan los eslabones.** Contra la cabeza, regla de MonsterLite: si `hp < 0` muere; si no, resta (fina 1, gorda 3). La gorda que no mata sigue y no vuelve a tocar esa cabeza (`OnTriggerEnter` sólo salta al entrar: máscara `ignore`). Con `hp` 4 (`ML_SNAKE_HP`, ahora en los dos gusanos; el GML daba 4 y 2) la fina mata al 6.º impacto y la gorda al 3.º. La araña muere de cualquier impacto. Cada impacto hace explosión, y cada baja, la metralla (petición del autor).
 - **LASER y MOIRE** (`S/RaycastScr.cs`): impacto instantáneo. Mientras viva el rayo (25 f el del LASER, 7 f el del MOIRE) se lanza cada frame desde la nave en su rumbo, sin distancia máxima, y mata al primer objeto de la línea si es araña o cabeza. Tapan: eslabones, agujeros (17,6 px), lo que hay en el suelo y las balas finas en vuelo (`Coll_rayCircle`, `*_rayFirst`). El haz visible son 16 puntos amarillos (`dot.png` del GML) cada 20 px hasta el borde, 2 f (LASER, quieto donde se disparó) o 7 f (MOIRE, sigue a la nave). **Cambiado el 2026-11-28**: ahora es una línea blanca de tramos de puntos, ver "Auditoría del LASER".
 - **CIRCULAR** (`S/circCont.cs`, `S/circularScr.cs`): 3 bolas a 20 px de la nave (0°, 120°, 240°). Con munición se sueltan y van a 24 px/f a la araña o cabeza visible más cercana a ellas; sin munición orbitan a 2,4°/f. Una suelta no vuelve a orbitar. Esfera de 4 px; resta 3 a la cabeza y muere en el impacto; la explosión sólo sale si queda menos de 2 enemigos.
-- **Munición por arma** (`g_ammo[]`): paquete de 10 / 4 / 10 / 4 / 3 (WBLOCK, LASER, TWAY, CIRCULAR, MOIRE) y 5 / 8 (PIVOT, PARA, GML). La del arma equipada vive en `g_playerBullets` durante la partida y vuelve a `g_ammo` al morir; no se reinicia al empezar (Q10).
+- **Munición por arma** (`g_ammo[]`): paquete de 10 / 25 / 10 / 10 / 30 (WBLOCK, LASER, TWAY, CIRCULAR, MOIRE) y 10 / 20 (PIVOT, PARA), decisión del usuario del 2026-11-29; antes, 10 / 4 / 10 / 4 / 3 del prefab de MonsterLite y 5 / 8 del GML. La del arma equipada vive en `g_playerBullets` durante la partida y vuelve a `g_ammo` al morir; no se reinicia al empezar (Q10).
 - **Selector del menú**: siete iconos; el cursor salta las armas que no se pueden elegir. PIVOT (récord > 80) y PARA (> 100) siguen el desbloqueo por récord; NEXT enseña el umbral del siguiente. Marquesinas nuevas: " CIRCLES " y " MOIRE " (nombres de la tienda). Voz sólo para las cinco del GML.
 - **Iconos** (`tools/ml_icons.py` → `res/sprite/weapons_ml.png`): el glifo blanco de `iconCirculo.png` e `iconMoire.png`, recortado y reducido a 18 px, dentro del marco de 32×32 de los iconos del GML y con sus grises. 32 tiles de VRAM normal (la sobrante está llena).
 - **Pool de proyectiles**: 14 → 36 (TWAY ≤ ~35 desde una esquina, §2.5). Medido con 24: el caso peor no mejora (388 frente a 384), así que no se recorta.
@@ -3083,11 +3083,11 @@ La bala fina no sacude en MonsterLite: se quita el `stShake(1, 1, 0.1)` del GML,
 
 **Sin llamada en MonsterLite, no se añaden:** risa (`S/enemyController.cs:184`, comentada), crispado (`S/bulletScript.cs:124`, comentada), tres vías (`:133`, comentada), fantasma, bolas, láser hablado, bomba hablada, interferencia (`playInterferenciaClip` no la llama nadie), polvo (`playdustClip`), bomba pequeña (`playSmallBombaClip`) y `circularSpeechSnd` (vacío). Tampoco suenan la muerte (`finishGame`), los disparos de las naves holo (`disparoProxy`), los del LASER y MOIRE al matar (`RaycastScr`), las bolas al matar (`circularScr`), la explosión de una holo (`collideAndDie`) ni la de los rayos al acabar (`RayoScr`): el port los deja mudos donde antes sonaban los del GML (`aranamorteSnd` y `dustSnd` en cada `Effect_spawn`).
 
-**Se quedan los del GML** donde MonsterLite no define nada: el disparo del PARA (`shotSnd`) y de la BOMBA del GML (`laserSnd`), las explosiones de lo que sólo es del GML (metralla, PIVOT, PARA, BOMBA: `aranamorteSnd` + `dustSnd`), la cascada de explosiones al morir un gusano (`morteGusano`, `aranamorteSnd`), las voces de arma de la tienda (`triggerSpeech`, ahora junto al botón corto de MonsterLite) y la música del menú. El tick del PSG que hacía de "ding" se sustituye por el `ding.wav` de MonsterLite (Q15). **Se quitan** (decisión del usuario del 2026-11-21): la muerte (`morteSnd` de `oMuerte`; en MonsterLite la muerte no suena) y los PCM del GML que ya nadie llamaba, `sfxWBlock`, `sfxThreeWay`, `sfxCircular`, `sfxBomba`, `sfxRayos`, `sfxPowUp`, `sfxRepetea`, `sfxRisa` y `sfxMorte` (fuera de `res/resources.res`, de `tools/gm2md_audio.py` y de `res/sound/`; comprobado con grep que no quedaba ninguna referencia).
+**Se quedan los del GML** donde MonsterLite no define nada: el disparo del PARA (`shotSnd`) y de la BOMBA del GML (`laserSnd`), las explosiones de lo que sólo es del GML (metralla, PIVOT, PARA, BOMBA: `aranamorteSnd` + `dustSnd`, sumados en una sola muestra, `sfxAranaDust`, desde la decimosexta entrega del 2026-11-29), la cascada de explosiones al morir un gusano (`morteGusano`, `aranamorteSnd`), las voces de arma de la tienda (`triggerSpeech`, ahora junto al botón corto de MonsterLite) y la música del menú. El tick del PSG que hacía de "ding" se sustituye por el `ding.wav` de MonsterLite (Q15). **Se quitan** (decisión del usuario del 2026-11-21): la muerte (`morteSnd` de `oMuerte`; en MonsterLite la muerte no suena) y los PCM del GML que ya nadie llamaba, `sfxWBlock`, `sfxThreeWay`, `sfxCircular`, `sfxBomba`, `sfxRayos`, `sfxPowUp`, `sfxRepetea`, `sfxRisa` y `sfxMorte` (fuera de `res/resources.res`, de `tools/gm2md_audio.py` y de `res/sound/`; comprobado con grep que no quedaba ninguna referencia).
 
-**Conversión.** `tools/ml2md_audio.py`: `afconvert` (de macOS) lee los WAV y el AIFF, baja a 16 bits mono, aplica el tono de `SoundManager` declarando la frecuencia ×2 o ×3 en la cabecera y remuestrea a 8 bits a 13 300 Hz (con el filtro de `afconvert`), y recorta el silencio del final. 17 clips, **261 KB**.
+**Conversión.** `tools/ml2md_audio.py`: `afconvert` (de macOS) lee los WAV y el AIFF, baja a 16 bits mono, aplica el tono de `SoundManager` declarando la frecuencia ×2 o ×3 en la cabecera y remuestrea a 8 bits a 13 300 Hz (con el filtro de `afconvert`), y recorta el silencio del final. 16 clips, **257 KB** (2026-11-29). *Desde el 2026-11-29 (decimoquinta entrega), además, un fundido de entrada de 27 muestras (2 ms) en todos los clips y en las mezclas; ver "Audio (2026-11-29, decimoquinta entrega)". Desde la decimosexta (el mismo día), `afconvert` saca 16 bits a 13 300 Hz y el resto se hace en la herramienta: filtro de DC en `mlCaralludo`, recorte de la cola (decidido al nivel original), normalización a −6 dBFS de pico, fundidos de entrada (2 ms) y de salida (5 ms) y paso a 8 bits redondeando; ver "Audio (2026-11-29, decimosexta entrega)".*
 
-**Presupuesto de canales y prioridades.** XGM2 mezcla 3 canales PCM. MonsterLite toca todo por un solo `AudioSource` con `PlayOneShot`, que superpone sin límite. En el port, el **canal 1 es de la música del menú** (en partida no hay música: Q21 revocada) y los efectos y voces se reparten el **2 y el 3** (`pickChannel`, `src/audio.c`): primero un canal libre; si no hay y el sonido es de los que se repiten (disparos o impactos, que llevan grupo), el canal que tenga otro de su mismo grupo, el más viejo; si no, el que tenga el sonido de menos prioridad, siempre que no supere la del nuevo, y entre iguales el más viejo; si los dos tienen más, el nuevo no suena. Cada canal guarda en RAM cuándo acaba lo suyo y con qué prioridad: el `SOUND_PCM_CH_AUTO` del driver mira el canal 3 antes que el 2 sin comparar prioridades (con la bomba, "EXPLOSIONS" cortaba a "BOOM" teniendo el estallido, de menos prioridad, en el otro) y no ve lo pedido en el mismo frame. La duración: medido en BlastEm (PAL), ARENA (69 376 muestras) suena 261 frames, 265,8 muestras por frame: 266 está bien; el frame de más que vio el verificador venía de truncar `len / 266`. Ahora se redondea hacia arriba y se suma uno por el arranque del Z80, todo resuelto al compilar (sin división por llamada). Prioridades (**invención del port**, todo tiene la 128 en MonsterLite): música 15; voces 13; estallido de bomba y rayos 11; recoger, botones 9; ding 8; disparos e impactos 5, cada uno en su grupo. Qué se corta: en combate, un canal acaba con los disparos y el otro con los impactos, y cada uno corta al anterior de su grupo; con uno solo libre (la voz ARENA ocupa el otro los 5 primeros segundos de partida) se turnan; nada de lo que se repite corta una voz. Con la bomba (4 sonidos en un frame) suenan "BOOM" y "EXPLOSIONS"; con los rayos, el estallido y "RAYS". El canal 1 no se usa para efectos aunque esté libre en partida: un tercer canal sonando cuesta ~14 vueltas de 600 en el caso peor (476 → 462; el Z80 lee cada muestra de la ROM por el bus del 68000).
+**Presupuesto de canales y prioridades.** XGM2 mezcla 3 canales PCM. MonsterLite toca todo por un solo `AudioSource` con `PlayOneShot`, que superpone sin límite. En el port, el **canal 1 es de la música del menú** (en partida no hay música: Q21 revocada) y los efectos y voces se reparten el **2 y el 3** (`pickChannel`, `src/audio.c`): primero un canal libre; si no hay y el sonido es de los que se repiten (disparos o impactos, que llevan grupo), el canal que tenga otro de su mismo grupo, el más viejo; si no, el que tenga el sonido de menos prioridad, siempre que no supere la del nuevo, y entre iguales el más viejo; si los dos tienen más, el nuevo no suena. Cada canal guarda en RAM cuándo acaba lo suyo y con qué prioridad: el `SOUND_PCM_CH_AUTO` del driver mira el canal 3 antes que el 2 sin comparar prioridades (con la bomba, "EXPLOSIONS" cortaba a "BOOM" teniendo el estallido, de menos prioridad, en el otro) y no ve lo pedido en el mismo frame. La duración: ~~medido en BlastEm (PAL), ARENA (69 376 muestras) suena 261 frames, 265,8 muestras por frame: 266 está bien~~ **corregido el 2026-11-29:** el Z80 toca 52781 / 4 = 13195 Hz en PAL (263,9 muestras por frame) y 13317 Hz en NTSC (221,9); con 266 el port daba el canal por libre antes de tiempo y el driver rechazaba lo siguiente (el registro de la auditoría sólo cuadra con ≤ 263,9). Ahora son **263 en PAL y 221 en NTSC**, dos tablas resueltas al compilar que `Audio_init` elige con `IS_PAL_SYSTEM`, y si `XGM2_playPCMEx` rechaza la muestra se prueba el otro canal. El frame de más que vio el verificador venía de truncar `len / 266`. Se redondea hacia arriba y se suma uno por el arranque del Z80, todo resuelto al compilar (sin división por llamada). Prioridades (**invención del port**, todo tiene la 128 en MonsterLite): música 15; voces 13; estallido de bomba y rayos 11; recoger, botones 9 (el paquete, desde el 2026-11-29, baja a 5 pasados 15 frames); ding 8; disparos e impactos 5, cada uno en su grupo. Qué se corta: en combate, un canal acaba con los disparos y el otro con los impactos, y cada uno corta al anterior de su grupo; con uno solo libre (la voz ARENA ocupa el otro los 5 primeros segundos de partida) se turnan; nada de lo que se repite corta una voz. Con la bomba (4 sonidos en un frame) suenan "BOOM" y "EXPLOSIONS"; con los rayos, el estallido y "RAYS". El canal 1 no se usa para efectos aunque esté libre en partida: un tercer canal sonando cuesta ~14 vueltas de 600 en el caso peor (476 → 462; el Z80 lee cada muestra de la ROM por el bus del 68000).
 
 **Cuántos disparos suenan** (contadores en RAM en una copia del scratchpad: sonidos pedidos y sonidos que llegan al driver). Partida normal manteniendo B hasta morir (~5 s): con los disparos a prioridad 3 por debajo de los impactos, **1 de 18** disparos de bala fina y 18 de 18 impactos (el impacto, 1,42 s, se quedaba los dos canales); con los disparos a 6 por encima, 18 de 18 disparos pero 3 de 18 impactos; con el reparto final, **18 de 18 disparos y 18 de 18 impactos**. Arnés de estrés (600 f, arena llena): antes 6 de 48 disparos y 51 de 58 impactos; ahora **40 de 47 y 49 de 57**.
 
@@ -3125,7 +3125,7 @@ La bala fina no sacude en MonsterLite: se quita el `stShake(1, 1, 0.1)` del GML,
 | … y sin sonido | 523 / 25 |
 | 10 holo activas (`PORT_STRESS_HOLO`) | 308 / 24 (sin líneas, 361 / 28; en el bloque 9, con 3 puntos por línea, 333 / 26) |
 
-Lo que se puede decir: el **coste de CPU seguro es la estela** (~5 vueltas en el caso peor, 13 ranuras más y su código) y, sólo con muchas holo, las líneas (los tramos ahora se dibujan de verdad: 28 frente a casi ningún punto). El hitstop no gasta CPU: cambia el ritmo de la partida. **Quitar el sonido recupera 22 vueltas** en el bloque 12; el verificador midió 13 en el HEAD, donde había menos llamadas al driver (200 frente a 359 en su medida): que la parte del sonido "ya se pagaba antes" no está demostrado, sólo que el reparto de canales nuevo no cuesta más que el de antes con las mismas llamadas (498 = 498, medido antes de ampliar el pool). La bajada de bajas (34 → 25) es la partida, que es otra: con los `random()` de antes las bajas vuelven a 32.
+Lo que se puede decir: el **coste de CPU seguro es la estela** (~5 vueltas en el caso peor, 13 ranuras más y su código) y, sólo con muchas holo, las líneas (los tramos ahora se dibujan de verdad: 28 frente a casi ningún punto). El hitstop no gasta CPU: cambia el ritmo de la partida. **Quitar el sonido recupera 22 vueltas** en el bloque 12 (*hoy, 2026-11-29, son 3: 570 → 573 con `g_soundOn = FALSE`, auditoría de audio en `out/bench/audio/INFORME_AUDIO.md`; la cifra de 22 era de esa build*); el verificador midió 13 en el HEAD, donde había menos llamadas al driver (200 frente a 359 en su medida): que la parte del sonido "ya se pagaba antes" no está demostrado, sólo que el reparto de canales nuevo no cuesta más que el de antes con las mismas llamadas (498 = 498, medido antes de ampliar el pool). La bajada de bajas (34 → 25) es la partida, que es otra: con los `random()` de antes las bajas vuelven a 32.
 
 **Comprobado en BlastEm:**
 
@@ -3158,6 +3158,8 @@ Lo que se puede decir: el **coste de CPU seguro es la estela** (~5 vueltas en el
 | La bomba (BOOM + estallido + EXPLOSIONS) y los rayos (estallido + RAYS) suenan como una sola muestra mezclada en la conversión (quinta entrega, decisión del usuario del 2026-11-26) | 2 canales de efectos: separadas, el estallido de los rayos se quedaba sin canal | Igual que la suma de Unity (sin recorte); no se puede cortar una sin la otra |
 | La sacudida más fuerte manda hasta que se apaga: una más floja (metralla, disparo) no sustituye a la que está en marcha (quinta entrega, 2026-11-26) | "Super screenshake" de la bomba (decisión del usuario): la metralla de la siguiente baja la cortaba a los 18 frames | En el GML `stShake` sustituye siempre; durante la bomba, la metralla y la del disparo no se notan |
 | Prioridades, grupos y reparto de canales | Invención del port | Con mucho a la vez, se pierden disparos e impactos antes que voces; un disparo nuevo corta al anterior |
+| Fundido de entrada de 2 ms en todas las muestras y el paquete con prioridad 9 que baja a 5 a los 15 frames (2026-11-29, decimoquinta entrega) | Chasquidos al entrar una muestra sobre otra; el paquete dejaba mudo el combate 1,3 s | Ver "Audio (2026-11-29, decimoquinta entrega)" |
+| Todos los efectos y voces normalizados a −6 dBFS de pico (cambia el balance de MonsterLite y del GML); aranamorte + dust del GML en una sola muestra; `mlCaralludo` sin DC; fundido de salida de 5 ms (2026-11-29, decimosexta entrega) | Grano de 8 bits en las muestras bajas, saturación en el game over, dust se comía a aranamorte en el mismo frame | Ver "Audio (2026-11-29, decimosexta entrega)" |
 | Fondo de 504 tiles en vez de 528 | Decisión del usuario: VRAM para las líneas holo | +3 % de error medio en el fondo, en celdas de detalle sueltas |
 | Las voces de arma del GML siguen en el estante de la tienda, junto al botón corto | MonsterLite sólo toca el botón | — |
 | Las líneas holo salen de una tabla precalculada en celdas de 8 px de distancia holo-nave y se anclan en la holo (cuarta entrega, 2026-11-22; sustituye al reparto de 2 en 2 por frame de la tercera) | Que no se noten en el rendimiento (petición del usuario) | Sin retraso: cada línea está siempre hecha con la celda en que está la nave; su extremo de la nave se desvía como mucho ±4 px (debajo de la nave) |
@@ -3167,6 +3169,223 @@ Lo que se puede decir: el **coste de CPU seguro es la estela** (~5 vueltas en el
 | **Sin música en partida** | Decisión del usuario del 2026-11-21 (Q21 revocada) | MonsterLite tiene una pista `.xm` al azar en cada partida, en bucle, que baja de tono al parar el tiempo y de volumen al morir; el port, ninguna. En el menú y el game over sigue `musMenu` del GML |
 | La nave no se agranda a ×4 (`landingAnim`) en la muerte ni con el tiempo parado | 144 tiles por frame y quedan 6 | Se queda a su tamaño |
 | El fondo envuelto en la sacudida grande: exacto en horizontal; en vertical asoman 16 px de las filas 0-1 por encima | El plano mide 32 filas para 30 del campo | Sólo en la sacudida grande, 1-3 frames |
+
+#### Jugador (2026-11-29, decimoséptima entrega): la recogida, la estela, las holo inertes y la llamada a hitML que sobraba
+
+**Conclusión.** La etapa "Jugador" se lleva entre el 6 y el 9 % del frame. Lo que más pesaba era la recogida (`Pow_collect`), la estela y, con holo, mirar si la nave toca alguna inerte. Además, en los proyectiles con holo, la llamada a `hitML` se hacía aunque las dos cajas de descarte dijeran que no.
+- Cuatro cambios en C portable, sin ensamblador, sin tiles nuevos y sin tocar topes ni el audio.
+- La etapa "Jugador" baja un **8-18 %** y `Proj_update` con 10 holo un **15 %**.
+- En vueltas: **+1,9 a +4,3 % con holo** (lo que más, k1 moviéndose: 487,0 → 507,8). En estrés sin holo, 570 → 570: lo que se gana no llega a salvar ningún frame entero.
+- La partida no cambia:
+  - las bajas por vuelta son idénticas en 36/36 partidas;
+  - la firma de recogida (munición y monedas de la partida en las vueltas 300, 350… 650) es idéntica en 18/18 partidas;
+  - las tablas de sprites y las capturas salen idénticas byte a byte en los 6 casos.
+
+**Medida, antes** (`out/bench/g8/cycpl.py`: ciclos de la etapa, de la vuelta de `Snake_updateAll` a la llamada a `Proj_update`, igual que `PROF_PLAYER`, y de cada llamada de dentro; media de 300 frames; plain = estrés sin holo, s1 = 10 holo que no mueren):
+
+| Qué | plain quieta | plain moviéndose | s1 quieta | s1 moviéndose |
+|---|---|---|---|---|
+| Etapa entera | 9 328 | 11 520 | 10 911 | 13 619 |
+| `Pow_collect` | 2 429 | 2 946 | 3 655 | 4 298 |
+| `Trail_update` | 1 277 | 2 677 | 1 326 | 2 859 |
+| `Proj_holoTouch` | 808 | 860 | 1 127 | 1 232 |
+| `Enemy_closest` + `Snake_closestHead` | 1 153 | 1 037 | 1 080 | 1 035 |
+| `Player_aim` (casi todo `Fast_angle`; 829 por llamada) | 632 | 696 | 697 | 746 |
+| `Player_update` | 522 | 519 | 521 | 519 |
+| `Proj_setPlayer` | 215 | 214 | 213 | 215 |
+| `MLPow_tickRays` (sin rayos) | 186 | 186 | 186 | 186 |
+| Disparo de la nave, repartido (`Proj_fireWeapon` ~6 800 y `Proj_fireThin` ~5 900 por disparo) | 777 | 965 | 763 | 1 084 |
+| Resto, en línea en `Game_update` | 1 299 | 1 360 | 1 305 | 1 373 |
+
+- **El disparo** cuesta ~6 000 ciclos, y más de la mitad es `Audio_sfx`: **~3 400-3 700 ciclos por llamada** (`XGM2_playPCMEx`). El audio no se toca (verificado en la entrega anterior), así que queda como propuesta (abajo).
+- **`Pow_collect`:** recorre las ranuras hasta la cota y hace la prueba de caja entera en cada objeto vivo, aunque esté en la otra punta.
+- **La estela:** quieta hay 1 vértice; moviéndose, 13. Los dos bucles de `age()` recorrían los 13, con un índice ×6 (estructura de 6 bytes) y la cadena de punteros de `sprAnim` en cada cambio de punto.
+- **`Proj_holoTouch`:** con 10 holo activas no puede haber ninguna inerte (el tope es 10), y aun así recorría el pool hasta `projTop` en cada frame.
+
+**Proyectiles con 10 holo** (`out/bench/g8/cycfn.py`, s1 quieta, 150 llamadas; `cycloop.py`, coste de cada vuelta del bucle por tipo de ranura):
+
+| Qué | Por frame | Notas |
+|---|---|---|
+| `Proj_update` entero | 20 360 (mediana 18 320) | el 13 % del frame |
+| `hitML` | 6 096 | 5,6 llamadas por frame; mediana 526: casi todas son balas fuera de las dos cajas |
+| └ `Snake_hitHead` | 1 505 | 0,5 llamadas por frame; mediana 718, la media la suben las muertes |
+| └ `Audio_sfx` en el impacto | 457 | 3 431 por llamada |
+| └ `Debris_burst` (muertes) | 491 | 8 190 por llamada |
+| Apuntado de las holo (`Enemy_closest`, `Snake_closestHead`, `Fast_angle`, `holoAnim`) | 2 605 | 1,6 apuntados por frame |
+| `Snake_headBox` + `Enemy_pointBox` | 890 | las cajas de la decimocuarta entrega |
+| `spawn` (disparo de holo) | 332 | 2 763 por disparo |
+| Por tipo de ranura (`cycloop.py`) | bala fina 4,95 × 1 833; holo 6,07 × 1 167; WBLOCK 0,55 × 3 651; vacía 3,25 × 58 | con lo que cuelga de cada una |
+
+**Cambios** (C portable; `src/powerup.c`, `src/trail.c`, `src/projectile.c`):
+1. **Descarte previo en X en `Pow_collect`.**
+   - `Coll_circleBox` contra la caja [x − h, x + h − 1] sólo acepta si cx − x está en [−h − 3, h + 2] (alcance 4 de la nave).
+   - Con h = 10, la mayor de `boxHalf` (un `_Static_assert` lo vigila), basta una resta y una comparación sin signo: `(u16)(cx − x + 13) <= 25`. Lo que pasa se sigue preguntando entero.
+   - Mismo orden de recorrido, así que se recoge el mismo objeto.
+   - Comprobado de forma exhaustiva (cuatro tipos y la moneda, dx en ±200 y dy en ±64, desde cuatro orígenes): 827 664 casos, **0 diferencias** con `Coll_circleBox` sola.
+2. **La estela** (`src/trail.c`, sólo por dentro):
+   - el anillo pasa a tres tablas (`vtxX`, `vtxY`, `vtxBorn`): índice ×2 en vez de ×6;
+   - el bucle del punto fino para en cuanto la edad llega a `TRAIL_BIG_AGE`. Es exacto: del más nuevo al más viejo la edad crece siempre (nace uno como mucho por frame, en `head`), así que hay uno con esa edad como mucho, y detrás sólo hay más viejos;
+   - `SprLook` (`inc/spr.h`) en vez de `sprAnim` + `sprTile`: deja el sprite igual;
+   - en la recolocación por la sacudida, el sesgo de la cámara fuera del bucle (`sprBiasX/Y`).
+3. **`holoInert`, las holo inertes** (`src/projectile.c`).
+   - Se mantiene en los únicos sitios que cambian el `type` o el `released` de una holo: `spawn` (nace inerte), `Proj_spawnHolo` (la activa al nacer), `Proj_holoTouch` (la activa), `hide` (muere) y `Proj_initAll`.
+   - `Proj_holoTouch` sale sin recorrer nada si es 0, y si no, para en cuanto ha visto todas. `Proj_tickFrozen` hace lo mismo, después de su `holoTick++`, que no cambia.
+   - Comprobado en RAM (`out/bench/g8/chkinert.py`): `holoInert` y `holoN` coinciden con la cuenta de ranuras en 36 muestras de 3 partidas (plain, sh y k1 moviéndose). En ellas nacen inertes (de 0 a 4), mueren holo (de 10 a 6) y se activan.
+4. **Las cajas de `hitML`, delante de la llamada** (`Proj_update`, balas fina, WBLOCK y TWAY).
+   - Si la caja de la bala no toca ni la de las arañas ni la de las cabezas, `hitML` no hacía nada: no tocaba la máscara `ignore`, devolvía 0 y dejaba `gone` a FALSE.
+   - Ahora la llamada sólo se hace si toca alguna. Son las mismas cajas, en el mismo momento.
+   - Llamadas a `hitML` en 150 frames: 842 → 83 con 10 holo, y 151 → 56 en plain.
+
+**Cifras.**
+
+Etapa "Jugador" (`cycpl.py`, media de 300 frames):
+
+| Caso | Antes | Ahora | Diferencia | Del frame |
+|---|---|---|---|---|
+| plain quieta | 9 328 | 8 600 | −7,8 % | −0,5 % |
+| plain moviéndose | 11 520 | 9 878 | −14,3 % | −1,1 % |
+| s1 quieta | 10 911 | 9 093 | −16,7 % | −1,2 % |
+| s1 moviéndose | 13 619 | 11 185 | −17,9 % | −1,6 % |
+
+- Por partes: `Pow_collect` −25 a −37 % (s1 moviéndose: 4 298 → 2 698); `Trail_update` −12 a −21 % (s1 moviéndose: 2 859 → 2 275); `Proj_holoTouch` con 10 holo activas: 1 127 → 369.
+- En plain, `Proj_holoTouch` sube de 808 a 842: hay ~2 holo inertes en ranuras altas, no se sale antes y se paga el contador.
+
+`Proj_update` (`cycfn.py`, 150 llamadas): plain 7 908 → **7 568 (−4 %)**; s1 20 360 → **17 315 (−15 %, un 2 % del frame)**.
+
+- `tools/measure.sh`: **570/29 → 570/29**.
+- Arnés `g8`, 6 partidas por caso (`r_pj0.txt` antes; `r_pj1.txt`, cambios 1-3; `r_pj2.txt`, los cuatro):
+
+| Caso | Antes (pj0) | Cambios 1-3 (pj1) | Los cuatro (pj2) | Diferencia | Bajas por vuelta |
+|---|---|---|---|---|---|
+| plain | 569,8 | 570,0 | 570,0 | +0,0 % | iguales 6/6 |
+| sh | 507,7 | 514,5 | 520,7 | +2,6 % | iguales 6/6 |
+| s1 | 526,0 | 530,8 | 536,2 | +1,9 % | iguales 6/6 |
+| s1m | 516,0 | 522,0 | 531,0 | +2,9 % | iguales 6/6 |
+| k1 | 524,5 | 530,2 | 536,5 | +2,3 % | iguales 6/6 |
+| k1m | 487,0 | 495,7 | 507,8 | +4,3 % | iguales 6/6 |
+
+- Las bajas a los 600 frames suben en algunos casos (k1m, de 35-36 a 37) porque en los mismos 600 frames caben más vueltas. Lo que se compara es la vuelta de cada baja, hasta la última vuelta común: idéntica.
+- Cuatro partidas se colgaron en `mdrun.py` con BlastEm parado (sin gastar CPU): `pj1_sh` 11, `pj2_plain` 23, `pj2_s1m` 23 y `pk2_k1` 23 (la de la firma). Se repitieron sueltas y dieron su resultado.
+
+**Que se ve igual.**
+- Frames congelados en las vueltas 330 y 420 (`mkshot.sh`, `shots.sh`), en plain, s1 y k1 moviéndose (`AUTOMOVE`).
+- Tabla de sprites (`vs`) y captura **idénticas byte a byte** en los 6 casos, antes (`out/bench/g8/shots/jg0_*`) y ahora (`jg1_*` con los cambios 1-3, `jg2_*` con los cuatro). Hay de 13 a 80 sprites en la tabla.
+- En las tablas están la estela (los puntos de 8×8) y, en k1m, varios vértices con la nave moviéndose.
+- **La recogida no la cubren ni las bajas ni las capturas**: quieta, la nave casi no recoge nada.
+  - Por eso hay una firma de recogida **a vuelta fija**: `g_playerBullets` y `g_coinsEarned` en las vueltas 300, 350… 650 (`out/bench/g8/prepk.py`, `pkbench.sh`, `runpk.py`, `cmppk.py`).
+  - Tiene que ser a vuelta fija y no a frame fijo: una build más rápida da más vueltas en los mismos frames, y su estado a frame fijo es otro.
+  - 6 casos × 3 partidas, también moviéndose: **idéntica en 18/18**. Se compararon 141 instantáneas, con 90 cambios de munición o monedas entre ellas.
+
+**Lo que no compensa** (medido, por debajo del 1 % cada uno; no se ha tocado):
+- `Proj_setPlayer` (215), `Player_update` (520, dos llamadas a funciones de dos líneas) y los envoltorios de `Player_aim` → `Entity_angleTo` → `Fast_angle` (~300 de llamadas).
+- `Enemy_closest` y `Snake_closestHead`: ya desenrolladas y en registros. El ángulo de `Fast_angle` tiene que salir exacto (descartado en la octava entrega).
+- `holoAnim` con `SprLook`: ~250 por frame.
+- Lo que queda en la bala fina con holo es su propio bucle y lo que cuelga de cada impacto (`Effect_spawnQuiet`, `Audio_sfx`, `Debris_burst`, `Pow_drop`): es la partida.
+
+**Propuesta, no hecha (toca el audio): el coste de `Audio_sfx`.**
+- ~3 400-3 700 ciclos por llamada, dentro de `XGM2_playPCMEx` de SGDK (pide el bus del Z80 y escribe el mando).
+- Con 10 holo son ~460 ciclos por frame sólo en los impactos, más los disparos de la nave: en total, en torno al 0,5-1 % del frame.
+- Bajarlo exigiría cambiar cómo se lanzan las muestras (por ejemplo, encolarlas y mandarlas todas juntas una vez por frame). El audio está recién verificado y no se toca sin el usuario.
+
+**No ejercitado por el arnés:** `Proj_tickFrozen` con holo inertes (en estrés el tiempo no se para) y `Trail_age` (la cámara lenta de la muerte; en estrés la nave no muere). Los dos cambios son exactos por construcción, pero no se han comprobado en ejecución.
+
+**Siguiente paso.** Volver a medir el perfil por etapas (`PORT_PROF=2`) sobre esta build para elegir. Lo grande que queda medido es el montador de sprites y, con holo, lo que cuelga de cada impacto.
+
+#### Audio (2026-11-29, decimosexta entrega): aranamorte + dust en una muestra, normalización a −6 dBFS, CARALLUDO sin DC y fundido de cola
+
+P5, P7 y P8 de la auditoría de audio (`out/bench/audio/INFORME_AUDIO.md`), aprobados por el usuario ("P5 si, P7 si, P8 si"), y la parte de P3 que faltaba (el fundido de cola). Todo está en las herramientas (`tools/gm2md_audio.py`, `tools/ml2md_audio.py`) salvo la petición única de `Effect_spawn`. Regenerar dos veces da los mismos WAV (md5 de los 26). Detalle y comandos en `out/bench/audio/INFORME_AUDIO_IMPL2.md`.
+
+**P5. Aranamorte + dust en una sola muestra (`sfxAranaDust`).**
+- `oExplosion/Create_0` toca `aranamorteSnd` y crea en el acto un `oca`, cuyo `Create_0` toca `dustSnd`: suenan en el mismo paso. `tools/gm2md_audio.py` los suma desde la muestra 0, cada uno con la ganancia de su `.yy` (0,75 y 0,70). El pico de la suma es 0,94 de la escala, así que no satura ni antes de normalizar.
+- Se recorta la cola donde la suma queda en ±1 (como en las mezclas de MonsterLite): 2,34 s y 30,4 KB, en vez de los 4,12 s de aranamorte.
+- `Effect_spawn` (`src/effect.c`) hace **una** petición (`SFX_ARANA_DUST`, en el hueco del antiguo `SFX_DUST`: los id no se mueven) en vez de dos. Misma prioridad (5) y grupo (impactos).
+- `sfxDust` suelto desaparece (`res/resources.res`, `res/sound/`): sólo lo usaba `Effect_spawn`. `sfxAranaMorte` suelto se queda para `morteGusano` (`src/snake.c`).
+- ROM: +24 KB (31 232 − 6 912). El ROM ocupa hasta 0x14CB72 de 0x160000; `rom_end` no cambia.
+
+**P7. Normalización a −6 dBFS de pico.**
+- Cada efecto y cada voz, por separado, con el pico a 64 de 128, en 16 bits antes de cuantizar. Con dos canales de efectos, dos picos de −6 dBFS suman como mucho el fondo de escala.
+- **La música del menú no se toca** (decisión del usuario; la auditoría la deja fuera): `musMenu` es idéntica byte a byte a la de la entrega anterior.
+- **No se conservan las ganancias relativas** entre sonidos: la auditoría pide cada muestra a −6 dBFS, no un balance. Sí se conservan **dentro** de cada mezcla (bomba, rayos, aranamorte + dust), que se normaliza entera. En consecuencia, el 0,75 de `aranamorteSnd` (P1) ya no se nota en la muestra suelta del gusano: sólo sobrevive como proporción dentro de `sfxAranaDust`.
+- Ganancias aplicadas (redondeadas): `mlTway` +18,9 dB, `mlDing` +17,9, `mlLaser` +15,0, `sfxLaser` +12,5, `mlCircular` +10,4, `mlPowUp` +10,2, `mlAwesome` +9,7, `sfxShot` +6,5, `mlWBlock` +6,1, `mlBtnLong` +6,0, `mlBtnShort` +5,9, `mlRaysMix` +6,8, `mlShot` +2,4, `spk4` +2,3, `mlArena` +1,4, `spk0` +0,8; bajan `mlCaralludo` −4,3 (ya sin DC), `sfxAranaMorte` −3,5, `mlBombMix` −3,4, `mlXpl` −3,0, `spk1` −2,9, `spk3` −2,2, `mlRepetea` −2,1, `spk2` −0,9; `sfxAranaDust` −5,4 sobre la suma.
+- `mlDing` queda en 57 de pico y no en 64: su ataque cae dentro de los 2 ms del fundido de entrada.
+- Las mezclas de bomba y rayos ya no se recortan al sumar: se normalizan enteras (la suma de la bomba llegaba a 0,74 de la escala, así que antes tampoco se recortaba nada).
+- En `tools/ml2md_audio.py`, `afconvert` saca ahora 16 bits (`LEI16@13300`) y el paso a 8 bits lo hace la herramienta, redondeando como `tools/gm2md_audio.py`. El corte de la cola se decide al nivel original, antes de normalizar, para que subir +19 dB no alargue las colas: todas las longitudes son las de la entrega anterior salvo `mlCaralludo` (+284 muestras, por el filtro de DC).
+
+**P8. `mlCaralludo` sin DC.** Paso alto de primer orden a 20 Hz en `tools/ml2md_audio.py`, antes de normalizar. DC de +32,6 → −0,01. Al quitar el DC, la cola acaba 21 ms más tarde (el filtro deja una pequeña cola negativa al acabar los pulsos).
+
+**P3 (cola).** Fundido de salida lineal de 66 muestras (5 ms) al final de todos los efectos y voces de las dos herramientas (no en la música), en vez de cortar en seco donde la cola pasaba de ±1. Todas acaban en 0.
+
+**Medido** (mismas partidas instrumentadas que en la decimoquinta entrega; `simulate_impl2.py` reproduce el reparto registrado: 0 de 500 y 0 de 295 decisiones distintas):
+
+| | Decimoquinta entrega | Ahora |
+|---|---|---|
+| Peticiones en estrés / normal | 603 / 325 | **500 / 295** (las 103 y 30 de dust desaparecen; la partida es la misma) |
+| Descartes en estrés | 74 | **55**: las mismas 19 explosiones del GML se descartan, pero ahora como una petición y no como dos (aranamorte y dust); las otras 36, igual que antes |
+| Disparos perdidos en estrés | 15 | 15 |
+| Descartes en partida normal | 0 | 0 |
+| Muestras saturadas, normal / estrés | 118 / 8 | **0 / 0** |
+| Game over (sintético, con récord) | 124 saturadas | **0** (con sólo P8 también 0) |
+| Tienda (sintética) | 21 saturadas | 9 (la música, que no se toca) |
+| Chasquidos fuertes (≥ 32 de 128), normal | 2 | **1** |
+| Chasquidos fuertes, estrés | 3 | 6 (**suben**): 4 de `sfxAranaDust` cortado por `mlXpl` y 2 por otra `sfxAranaDust` (cortes a mitad de onda; con la mezcla sin normalizar serían 21) |
+| `tools/measure.sh` | 569 / 29 | 570 / 29 (bajas idénticas) |
+
+**Divergencias que introduce esta entrega:**
+
+| Qué | Por qué | Consecuencia en juego |
+|---|---|---|
+| Todos los efectos y voces a −6 dBFS de pico (decisión del usuario, P7) | En 8 bits las muestras bajas de MonsterLite tenían grano (3way.wav usaba menos de 4 bits, 16 dB de señal/ruido); además saturaba el game over | **Cambia el balance de MonsterLite y del GML**: los disparos y las voces bajas suben (hasta +19 dB), las explosiones y CARALLUDO bajan 3-4 dB. El volumen relativo entre sonidos ya no es el del original. La música no cambia, así que en el menú los efectos suenan más fuertes respecto a ella (el ding, +18 dB) |
+| Aranamorte + dust del GML en una sola muestra (decisión del usuario, P5) | Con un solo canal libre, dust cortaba a aranamorte en el mismo frame (30 de 30 veces en partida normal) | Suenan las dos siempre, en un canal; no se puede cortar una sin la otra. La cola por debajo de ±1 se recorta (2,34 s en vez de 4,12 s) |
+| `mlCaralludo` sin DC (decisión del usuario, P8) | El DC de +32 quitaba margen y saturaba con la música | No se oye (la salida de la consola va en alterna) |
+| Fundido de salida de 5 ms en todos los efectos y voces (P3) | Que acaben en 0 aunque la normalización suba la cola | Inaudible |
+
+#### Audio (2026-11-29, decimoquinta entrega): ganancias del GML, fundido de entrada, duración real del Z80 y el paquete que no tapa el combate
+
+Arreglos P1, P2, P3 y P4 de la auditoría de audio (`out/bench/audio/INFORME_AUDIO.md`), aprobados por el usuario. No se hicieron P5 (mezcla aranamorte + dust), P7 (normalizar), P8 (DC de CARALLUDO) ni las menores; P5, P7 y P8 van en la decimosexta entrega, justo encima. Detalle y comandos en `out/bench/audio/INFORME_AUDIO_IMPL.md`.
+
+**P1. Ganancias del GML (`tools/gm2md_audio.py`).**
+- VLC decodifica ahora a 16 bits (`s16l`) y no a `u8`.
+- Se aplica el `volume` del `.yy` de cada recurso, leído del `.yy` para que sea reproducible: `aranamorteSnd` 0,75 (−2,5 dB) y `dustSnd` 0,70 (−3,1 dB); el resto, 1,0.
+- Al final se pasa a 8 bits redondeando.
+- En GameMaker 2022.1 el `.7` y el `.5` de `audio_play_sound` son **prioridades**, no volúmenes; el comentario de `Effect_spawn` (`src/effect.c`) lo decía mal.
+- Antes, aranamorte y dust sonaban 2,5 y 3,1 dB más fuertes que en el GML. Medido sobre los WAV nuevos: −2,50 y −3,10 dB de RMS.
+- La música no cambia: `musMenu` difiere en ±1 LSB en 669 de 340 834 bytes, por el redondeo. Las demás muestras del GML, en ±1 LSB en 28-67 bytes. Las longitudes son las mismas.
+
+**P3. Fundido de entrada de 27 muestras (2 ms).**
+- En las dos herramientas y en las mezclas de la bomba y los rayos. La música no lleva.
+- En `tools/ml2md_audio.py` se aplica sobre la salida de 8 bits de `afconvert`, así que sólo cambian las 27 primeras muestras de cada clip (comprobado byte a byte). En las mezclas, sobre la suma de 16 bits.
+- XGM2 no tiene volumen por canal y corta sin fundido. `sfxDust` entraba en −47 de 128 y `sfxAranaMorte` en −37: eran los chasquidos más fuertes del combate.
+
+**P2. Duración real del Z80 (`src/audio.c`).**
+- `PCM_FRAMES` usa **263 muestras por frame en PAL y 221 en NTSC**: dos tablas resueltas al compilar, elegidas en `Audio_init` con `IS_PAL_SYSTEM`. Antes eran 266.
+- Si `XGM2_playPCMEx` devuelve FALSE (el Z80 aún toca en ese canal algo de más prioridad), `pickChannel` se repite sin ese canal y se prueba el otro, una vez.
+- Medido: la voz ARENA ocupa su canal 265 frames en PAL y 315 en NTSC (`chEnd − chBegin`). El Z80 la toca en 262,9 y 312,6.
+
+**P4. El paquete no deja mudo el combate.**
+- `mlPowUp` (1,27 s) empieza con prioridad 9 y baja a 5 pasados 15 frames (0,3 s en PAL, 0,25 s en NTSC). Cada canal guarda cuándo empezó (`chBegin`) y su prioridad de después (`chLate`).
+- Al driver se le pasa 5 desde el principio, porque XGM2 no deja cambiar la prioridad de un canal que ya suena; quien protege los 15 primeros frames es `pickChannel`.
+- Los botones siguen con 9 fijo.
+
+**Medido** (partidas instrumentadas de la auditoría repetidas con el código nuevo; el simulador reproduce el reparto registrado: 0 de 603 y 0 de 325 decisiones distintas):
+
+| | Antes | Ahora |
+|---|---|---|
+| Descartes en estrés | 177 de 603 (29 %) | **74** (12 %): 45 con bomba y rayos seguidos (por diseño) y 29 en los 15 primeros frames de un paquete con una voz en el otro canal (25 con ARENA, 4 con los rayos) |
+| Disparos perdidos en estrés | 49 de 165 | **15** |
+| Descartes en partida normal | 0 de 325 | 0 de 325 |
+| Rechazos del driver (reintentos) | ~15 en estrés, según el simulador | 0 en las dos partidas |
+| Chasquidos fuertes (escalón ≥ 32 de 128), normal | 19 | **2** |
+| Chasquidos fuertes, estrés | 40 | **3** (con el reparto nuevo y los WAV de antes serían 47: suenan más sonidos) |
+| Muestras saturadas, normal / estrés | 140 / 6 | 118 / 8 |
+| `tools/measure.sh` | 570 / 29 | 569 / 29 |
+
+**Divergencias que introduce esta entrega:**
+
+| Qué | Por qué | Consecuencia en juego |
+|---|---|---|
+| Fundido de entrada de 2 ms en todos los efectos y voces | XGM2 no tiene volumen por canal: sin fundido, cada muestra que entra sobre otra da un chasquido (19 fuertes en una partida normal de 17,6 s). Los originales (Ogg del GML y WAV de MonsterLite) arrancan de golpe | El ataque cambia de forma inaudible; los chasquidos fuertes bajan a 2-3 por partida |
+| El paquete (`pillaPaqueteGameSnd`) baja de prioridad 9 a 5 pasados 15 frames (**invención del port**, como todas las prioridades) | Con 9 toda la muestra, al coger un paquete con una voz u otro paquete sonando se descartaba todo durante 1,3 s | En pleno tiroteo, la cola del paquete puede cortarse con un disparo o un impacto. En NTSC son 0,25 s |
+| Al driver, el paquete le pasa la prioridad 5 desde el principio | XGM2 no cambia la prioridad de un canal que suena | En el driver, el paquete ya no puede cortar a un ding (8) o a un botón (9) que aún suenen: si `pickChannel` elige ese canal, el driver lo rechaza y se prueba el otro. En partida no suenan dings ni botones |
 
 #### Proyectiles con holo (2026-11-29, decimocuarta entrega): la cota de ranuras y las cajas de descarte de las balas
 
@@ -3875,7 +4094,7 @@ Objetivo: 600 vueltas de 600 en `PORT_STRESS` (hoy 486) y con 10 holo (hoy 359 q
 | Lo del suelo, 6 % | Animar y caducar con contadores por grupo en vez de cada objeto cada frame | 2-3 % | No |
 | Explosiones, 5-6 % | Tabla de animación precalculada, sin `random()` por frame | 2 % | No |
 | Líneas holo, 2 % / hasta 7 % | Las opciones de la cuarta entrega (sin tope por franja, celdas de 12-16 px, `buildLine` entera en ensamblador) | 2-4 % con 10 holo | Las celdas más grandes, sí (aspecto) |
-| Sonido (el Z80 leyendo muestras por el bus del 68000) | Muestras de impacto y disparo a media velocidad (6,65 kHz: la mitad de lecturas) | 2-4 % (medido: el sonido cuesta ~22 vueltas en estrés) | Sí: el sonido pierde agudos |
+| Sonido (el Z80 leyendo muestras por el bus del 68000) | Muestras de impacto y disparo a media velocidad (6,65 kHz: la mitad de lecturas) | 2-4 % (medido: el sonido cuesta ~22 vueltas en estrés). **Medido el 2026-11-29: +1 vuelta de 600 (0,17 %) con todos los efectos a media velocidad, y todo el sonido cuesta 3 vueltas (570 → 573 sin sonido). No compensa** | Sí: el sonido pierde agudos |
 | Repartir trabajo entre frames | IA de arañas y gusanos lejos de la nave cada 2 frames | 5-10 % | Sí: MonsterLite mueve todo cada `FixedUpdate` |
 
 Sin tocar el juego (las filas con "No") se llega, sumando las estimaciones bajas, a ~30 % en estrés, suficiente para 600 de 600, y a ~35-40 % con 10 holo, en el límite. Si no basta, lo siguiente tocaría el juego (sonido a media velocidad, IA cada 2 frames) o los topes (no se cambian sin el usuario). Orden propuesto: montador de sprites, rejilla de colisiones, gusanos en ensamblador, y medir después de cada paso con `tools/measure.sh` y el perfil.
@@ -3941,7 +4160,7 @@ No se ha cambiado nada: no hay sacudida que recuperar, y el destello está. Opci
 | En combate sólo sonaba 1 de cada ~18 disparos de bala fina: el impacto (1,42 s, prioridad 5) se quedaba los dos canales | Disparos e impactos a la misma prioridad, cada uno en su grupo, y un sonido con grupo corta antes a otro de su grupo (`pickChannel`). Medido: 18/18 disparos y 18/18 impactos en una partida normal; 40/47 y 49/57 en el arnés de estrés (antes, 1/18 y 6/48 disparos) |
 | La nave a ×4 (`landingAnim`) en la cámara lenta | No cabe en VRAM (144 tiles por frame, quedan 6): divergencia documentada, con la alternativa (arriba y en la tabla) |
 | Franja con la última columna repetida en la sacudida grande | El fondo rellena las columnas de sobra con el otro lado del campo: envuelto exacto en horizontal; en vertical, lo más cercano que permiten 2 filas de sobra (arriba) |
-| `chEnd` con 266 muestras por frame: ARENA sonaba un frame más | Medido el ritmo real en PAL: 265,8 muestras por frame, 266 vale; el frame de más era truncar la división. Ahora se redondea hacia arriba, resuelto al compilar |
+| `chEnd` con 266 muestras por frame: ARENA sonaba un frame más | Medido el ritmo real en PAL: 265,8 muestras por frame, 266 vale; el frame de más era truncar la división. Ahora se redondea hacia arriba, resuelto al compilar. **Corregido el 2026-11-29:** 266 no valía (la medida no contaba el frame de arranque); el Z80 toca 263,9 por frame en PAL y 221,9 en NTSC, y el port usa 263 y 221 (decimoquinta entrega) |
 | Comentarios desfasados (`src/game.c` sobre la sacudida y FIRST GAME, `inc/trail.h` y este documento sobre los tiles, la separación de 3 px en diagonal, la tabla de rendimiento) | Corregidos; la tabla de rendimiento dice ahora sólo lo medido |
 | Algunas líneas casi verticales salían a 2,87 px | Ya no aplica: con los tramos pre-dibujados la separación la fija el dibujo (2,8-3,6 px según la dirección). En la versión de puntos sueltos se corrigió con una longitud que nunca se pasa de la real (comprobado en Python en todas las líneas: mínimo 3,000 px) |
 
@@ -4345,6 +4564,8 @@ MOIRE).
 
 | Fecha | Prueba | Resultado |
 |---|---|---|
+| 2026-11-29 | Audio (decimoquinta entrega, P1-P4 de la auditoría): WAV regenerados comparados byte a byte con los de antes; dos partidas instrumentadas (`build_instr_impl.sh`, estrés con bomba y rayos forzados y normal hasta el game over) y simulador nuevo (`simulate_impl.py`); `region` y duración del canal de ARENA leídos en PAL y NTSC (`-r U`); `measure.sh`; 4 variantes; `check_header.py` | ✅ longitudes iguales; `musMenu` ±1 LSB (669 bytes); aranamorte −2,50 dB, dust −3,10 dB; todas arrancan en 0. Estrés: descartes 177 → **74** de 603, disparos perdidos 49 → **15**; normal: 0 → 0. Simulador = registro (0 de 603 y 0 de 325 distintos). Chasquidos fuertes (≥ 32) 19 → **2** (normal) y 40 → **3** (estrés). ARENA: 265 frames en PAL, 315 en NTSC. 570/29 → 569/29; sin avisos; `rom_end` 0x15FFFF |
+| 2026-11-29 | Audio (decimosexta entrega, P5, P7, P8 y la cola de P3): herramientas regeneradas dos veces (md5); longitudes frente a la entrega anterior; partidas instrumentadas repetidas (`build_instr_impl.sh`) y simulador `simulate_impl2.py`; game over y tienda sintéticos (`sim_gameover2.py`, `sim_store2.py`); `measure.sh`; 4 variantes (normal, `PORT_STRESS=1` y `PORT_NO_ASM=1` por `EXTRA_FLAGS`, `make GFXDEBUG=1`); `check_header.py`; partida en BlastEm con captura | ✅ md5 iguales; `musMenu` idéntica; picos a 64 (el ding 57); `mlCaralludo` DC +32,6 → −0,01. Estrés: 500 peticiones (603 − 103 de dust), descartes 74 → **55**, disparos perdidos 15 → 15; normal: 0. Simulador = registro (0 de 500 y 0 de 295). Saturación 118/8 → **0/0**, game over 124 → **0**, tienda 21 → 9. Chasquidos fuertes 2 → **1** (normal) y 3 → 6 (estrés, suben). 569/29 → 570/29; sin avisos; `rom_end` 0x15FFFF |
 | 2026-11-29 | Proyectiles con holo (decimocuarta entrega): `fatBullet` leído con UnityPy y comparado píxel a píxel con el `sBullet` del GML; `cyc.py` de `Proj_update`, `hitML`, `Enemy_hit`, `Snake_hitHead`, apuntado de la holo y `spawn`; tramos de `Proj_update` (`cycseg.py`); ranuras, holo y balas por llamada (`instr_proj.py`, `cycq.py`); tablas y capturas congeladas (plain, s1, k1 moviéndose); `measure.sh`; arnés `g8`, 6 casos × 6 partidas; 4 variantes; `check_header.py`; `nextTile` | ✅ `fatBullet` es el mismo dibujo (sin cambios); `Proj_update` −38 % / −28 %; 565/29 → 569/29; +0,9 % a +9,7 % en vueltas; bajas idénticas 36/36; tablas y capturas idénticas; `nextTile` 1435; sin avisos; `rom_end` 0x15FFFF |
 | 2026-11-29 | Efectos (decimotercera entrega): `cyc.py` de `Effect_updateAll`, `place`, `Enemy_updateAll`, `Entity_moveML`, `Fast_angle`, `Entity_frame8` y `VStream_frame` (plain y s1); efectos por fase y llamada en una copia con contadores (`instr_eff.py`, `cyce.py`); perfil por etapas `PORT_PROF=2` | Sin cambios de código: lo que se puede quitar en efectos y arañas sin que cambie nada visible es <1 % (efectos ~0,16 %). Propuesto: desglosar la etapa "Jugador" (23-26 líneas) y los proyectiles con holo (72 líneas en s1) |
 | 2026-11-29 | Objetos del suelo (duodécima entrega): `cyc.py` de `Pow_updateAll`, `tickItems`, `placeCoin`, `place` y `Pow_collect` (plain y s1); vivos, recolocaciones y latidos por llamada en una copia con contadores (`instr_pow.py`, `cycp.py`); tablas y capturas de frames congelados antes y después (plain, s1, k1 moviéndose); `measure.sh`; arnés `g8`, 6 casos × 6 partidas; 4 variantes; `check_header.py`; `nextTile` en partida; rectángulos blancos identificados en la tabla de sprites y la RAM (`projTile`) | ✅ `Pow_updateAll` −39 % / −31 %, `Pow_collect` −36 % / −27 %; 552/29 → 565/29; +2,3 % a +6,2 % en vueltas; bajas por vuelta idénticas 36/36; tablas y capturas idénticas byte a byte; `nextTile` 1435; sin avisos; `rom_end` 0x15FFFF; los rectángulos son las balas del WBLOCK (arte del GML) |
@@ -4375,7 +4596,7 @@ MOIRE).
 | 2026-11-21 | Líneas holo de puntos sueltos (primera versión, sustituida): arneses de 1, 3 y 10 holo | 1 holo: 17 puntos a ~8 px en una línea casi plana; 3 holo: ~12 px; 10 holo: los puntos casi no salen. 327/24 con 10 holo |
 | 2026-11-21 | VRAM y RAM en ejecución | ✅ `nextTile` 1434 de 1440 (fondo de 504); `Spr_check` con 316 de 320; `.data` + `.bss` = 27 148 bytes |
 | 2026-11-21 | Disparos y impactos que suenan (contadores en RAM en una copia) | ❌ reparto de la primera entrega: 1/18 disparos en partida normal, 6/48 en estrés; ❌ disparos por encima: 3/18 impactos; ✅ grupos: 18/18 y 18/18; 40/47 y 49/57 |
-| 2026-11-21 | Ritmo del driver XGM2 en PAL (copia que mira cuándo deja de sonar ARENA) | ✅ 69 376 muestras en 261 frames: 265,8 por frame |
+| 2026-11-21 | Ritmo del driver XGM2 en PAL (copia que mira cuándo deja de sonar ARENA) | ✅ 69 376 muestras en 261 frames: 265,8 por frame. **Corregido el 2026-11-29:** la medida no contaba el frame de arranque; el registro de la auditoría sólo cuadra con ≤ 263,9 por frame (52781 / 4 = 13195 Hz, `drv_xgm2.s80`). El port usa 263 en PAL y 221 en NTSC |
 | 2026-11-21 | Sacudida grande con el fondo envuelto (`bigLeft` alargado por RAM) y capturas | ✅ sin franja repetida; el otro lado del campo por cada borde |
 | 2026-11-21 | Fondo de 504 tiles: capturas antes y después en el mismo frame | ✅ 14 073 de 76 800 píxeles distintos, en celdas sueltas de detalle; RMSE 45,9 → 47,4 |
 | 2026-11-21 | Líneas holo en tramos: arneses de 1 (horizontal y diagonal), 3 y 10 holo; `vs` contado línea a línea | ✅ 4 / 7 / 18 / 28 tramos; como mucho 7 / 4 / 9 / 18 sprites en una línea de pantalla |

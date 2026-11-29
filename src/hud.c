@@ -141,6 +141,7 @@ static u16 iconWeapon = 0xFFFF;
 #define HUD_ACH_PREFIX   "ACHIEVEMENT! "
 
 #define HUD_ARENA_TEXT   "ARENA!"
+#define HUD_ARENA_COL    ((GML_POS(832) - ((sizeof(HUD_ARENA_TEXT) - 1) * 4) + 4) / 8)   // 18
 // Q8: el tiempo corre con A, B o C. Si cambia ML_TIME_BUTTON, cambia esto.
 #define HUD_HOLD_TEXT    "HOLD A/B/C"
 
@@ -1145,8 +1146,10 @@ static NO_INLINE void updateWork(void)
     if (arenaWant != arenaOn)
     {
         arenaOn = arenaWant;
-        if (arenaOn) Hole_drawTextRow(HUD_ARENA_TEXT, (HUD_COLS - (sizeof(HUD_ARENA_TEXT) - 1)) / 2,
-                                        HUD_ROW_ARENA);
+        // Centrado con el anillo de agujeros y el logo del menú (x 166, el
+        // centro de oMenu en el room), no con la pantalla (decisión del
+        // usuario del 2026-11-29): columna 18, centro en 168 px.
+        if (arenaOn) Hole_drawTextRow(HUD_ARENA_TEXT, HUD_ARENA_COL, HUD_ROW_ARENA);
         else         Hole_hideTextRow(HUD_ROW_ARENA);
     }
 

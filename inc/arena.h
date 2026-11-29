@@ -593,9 +593,8 @@
 
 // Munición por paquete. Desde el 2026-11-29 (decisión del usuario) LASER 25,
 // CIRCULAR 10, MOIRE 30, PIVOT 10 y PARA 20; WBLOCK y TWAY siguen como en el
-// original. Antes: paqueteScr [prefab] y, para PIVOT y PARA, el GML.
-// Munición por paquete (paqueteScr [prefab]). PIVOT y PARA no existen en
-// MonsterLite: siguen con la del GML (AMMO_PIVOT, AMMO_PARA).
+// original. Antes: paqueteScr [prefab] (LASER 4, CIRCULAR 4, MOIRE 3) y, para
+// PIVOT y PARA, el GML (5 y 8). PIVOT y PARA, en AMMO_PIVOT y AMMO_PARA.
 #define ML_AMMO_WBLOCK        10
 #define ML_AMMO_LASER         25
 #define ML_AMMO_TWAY          10
@@ -611,8 +610,9 @@
 #define CIRCULAR_ENABLED    80
 #define TRI_ENABLED         100
 
-// Munición por paquete de las dos armas del GML que MonsterLite no tiene
-// (oPlayer/Collision_oPaquete). Las demás, ML_AMMO_*.
+// Munición por paquete de las dos armas del GML que MonsterLite no tiene.
+// Desde el 2026-11-29, decisión del usuario (en oPlayer/Collision_oPaquete
+// eran 5 y 8). Las demás, ML_AMMO_*.
 #define AMMO_PIVOT          10
 #define AMMO_PARA           20
 

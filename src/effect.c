@@ -411,10 +411,16 @@ static void spawnAt(fix16 x, fix16 y)
 
 void Effect_spawn(fix16 x, fix16 y)
 {
-    // oExplosion/Create_0: audio_play_sound(aranamorteSnd, .7, false)
-    Audio_sfx(SFX_ARANAMORTE);
-    // oca/Create_0: audio_play_sound(dustSnd, .5, false)
-    Audio_sfx(SFX_DUST);
+    // oExplosion/Create_0: audio_play_sound(aranamorteSnd, .7, false), y en
+    // el mismo paso crea un oca, cuyo Create_0 hace
+    // audio_play_sound(dustSnd, .5, false).
+    // En GameMaker 2022.1 el .7 y el .5 son prioridades, no volúmenes. La
+    // ganancia es el "volume" del .yy de cada recurso (aranamorteSnd 0,75,
+    // dustSnd 0,70). tools/gm2md_audio.py suma las dos con esas ganancias en
+    // una sola muestra (auditoría de audio del 2026-11-29, P5): una petición
+    // y un canal, en vez de dos sonidos del mismo grupo en el mismo frame
+    // (con un solo canal libre, dust cortaba a aranamorte en el acto).
+    Audio_sfx(SFX_ARANA_DUST);
 
     spawnAt(x, y);
 }

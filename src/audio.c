@@ -30,8 +30,11 @@
 // menos prioridad, en el otro canal. Y el estado del driver
 // no ve los sonidos pedidos en el mismo frame (el Z80 aún no los ha
 // arrancado): dos en el mismo frame iban al mismo canal. Aquí cada canal
-// guarda en RAM cuándo acaba lo suyo (la longitud a 266 muestras por frame) y
-// con qué prioridad suena, sin leer el estado del Z80.
+// guarda en RAM cuándo acaba lo suyo (la longitud con las muestras por frame
+// que toca de verdad el Z80: 263 en PAL y 221 en NTSC, ver SPF_PAL) y con
+// qué prioridad suena, sin leer el estado del Z80. Si aun así el driver
+// rechaza la muestra (el Z80 todavía toca en ese canal algo de más
+// prioridad), se prueba el otro canal (play()).
 //
 // Las prioridades no salen de MonsterLite (todo tiene la 128 del AudioSource)
 // ni del GML: son del port (invención, docs/PORT_AUDIT_GML.md, bloque 12).
@@ -45,10 +48,15 @@
 //       de los rayos (estallido + RAYS), que desde la quinta entrega van
 //       cada una en una sola muestra y un solo canal (antes, con tres voces
 //       en dos canales, el estallido de los rayos se quedaba sin canal)
-//    9  recoger paquete o moneda, botones
+//    9  recoger paquete o moneda, botones. El paquete (mlPowUp, 1,27 s)
+//       baja a 5 pasados PICKUP_DECAY frames (0,3 s en PAL): con 9 toda la
+//       muestra, los disparos y los impactos no podían cortarlo y al coger
+//       un paquete con una voz sonando en el otro canal el combate se
+//       quedaba mudo 1,3 s (auditoría de audio del 2026-11-29, P4).
 //    8  el ding de la cuenta (uno por frame)
 //    5  disparos (grupo de los disparos) y explosiones de enemigo (bombaXPL;
-//       aranamorte y dust del GML: grupo de los impactos)
+//       aranamorte, y la mezcla de aranamorte y dust del GML: grupo de los
+//       impactos)
 //
 // Disparos e impactos con la misma prioridad, y cada uno cortando antes a
 // uno de su grupo (pickChannel): con dos canales libres de voces, uno se
@@ -61,6 +69,7 @@
 #define PRIO_MUSIC      15
 #define PRIO_VOICE      13
 #define PRIO_PICKUP     9
+#define PRIO_PICKUP_LATE 5      // el paquete, pasados PICKUP_DECAY frames
 #define PRIO_SHOT       5
 #define PRIO_XPL        5
 
@@ -71,24 +80,37 @@
 #define GRP_XPL         2
 #define PRIO_DING       8
 
-// Muestras por frame de 50 Hz a 13300 Hz. Medido en BlastEm (PAL): ARENA,
-// 69 376 muestras, suena 261 frames, 265,8 por frame. La duración se
-// redondea hacia arriba (truncar dejaba el canal libre un frame antes de que
-// acabara) y se suma uno por el frame que tarda el Z80 en arrancarla.
-#define SAMPLES_PER_FRAME   266
-#define PCM_FRAMES(len)     ((((len) + SAMPLES_PER_FRAME - 1) / SAMPLES_PER_FRAME) + 1)
+// Muestras que toca el Z80 en un frame (de vtimer). XGM2 reproduce a
+// 52781 / 4 = 13195 Hz en PAL y 13317 Hz en NTSC (drv_xgm2.s80): 263,9 por
+// frame a 50 Hz y 221,9 a 60 Hz. Se redondea hacia abajo (la duración sale
+// un poco larga, nunca corta) y la cuenta de frames se redondea hacia arriba
+// (truncar dejaba el canal libre un frame antes de que acabara), más uno por
+// el frame que tarda el Z80 en arrancarla. Hasta el 2026-11-29 eran 266 (de
+// una medida que no contaba el frame de arranque): con eso el port daba el
+// canal por libre antes de tiempo y el driver rechazaba lo siguiente
+// (auditoría de audio, P2; docs/PORT_AUDIT_GML.md, bloque 12).
+#define SPF_PAL             263
+#define SPF_NTSC            221
+#define PCM_FRAMES(len, spf) ((((len) + (spf) - 1) / (spf)) + 1)
+
+// Frames que el paquete lleva la prioridad PRIO_PICKUP antes de bajar a
+// PRIO_PICKUP_LATE: 0,3 s en PAL; en NTSC, 0,25 s.
+#define PICKUP_DECAY        15
 
 typedef struct
 {
     const u8 *data;
     u32       len;
-    u16       frames;   // PCM_FRAMES(len), resuelto al compilar
-    u8        prio;
-    u8        group;    // GRP_*
+    u16       frames[2];    // PCM_FRAMES(len) en PAL y en NTSC, al compilar
+    u8        prio;         // prioridad al empezar
+    u8        late;         // pasados PICKUP_DECAY frames (= prio si no baja)
+    u8        group;        // GRP_*
 } Sample;
 
-#define S(res, p) { res, sizeof(res), PCM_FRAMES(sizeof(res)), p, GRP_NONE }
-#define SG(res, p, g) { res, sizeof(res), PCM_FRAMES(sizeof(res)), p, g }
+#define FR(res) { PCM_FRAMES(sizeof(res), SPF_PAL), PCM_FRAMES(sizeof(res), SPF_NTSC) }
+#define S(res, p) { res, sizeof(res), FR(res), p, p, GRP_NONE }
+#define SG(res, p, g) { res, sizeof(res), FR(res), p, p, g }
+#define SL(res, p, l) { res, sizeof(res), FR(res), p, l, GRP_NONE }
 
 static const Sample samples[SFX_COUNT] =
 {
@@ -96,7 +118,7 @@ static const Sample samples[SFX_COUNT] =
     [SFX_SHOT]         = SG(sfxShot,       PRIO_SHOT, GRP_SHOT),
     [SFX_LASER]        = SG(sfxLaser,      PRIO_SHOT, GRP_SHOT),
     [SFX_ARANAMORTE]   = SG(sfxAranaMorte, PRIO_XPL, GRP_XPL),
-    [SFX_DUST]         = SG(sfxDust,       PRIO_XPL, GRP_XPL),
+    [SFX_ARANA_DUST]   = SG(sfxAranaDust,  PRIO_XPL, GRP_XPL),
     // De MonsterLite (tools/ml2md_audio.py)
     [SFX_ML_SHOT]      = SG(mlShot,        PRIO_SHOT, GRP_SHOT),
     [SFX_ML_WBLOCK]    = SG(mlWBlock,      PRIO_SHOT, GRP_SHOT),
@@ -104,7 +126,7 @@ static const Sample samples[SFX_COUNT] =
     [SFX_ML_TWAY]      = SG(mlTway,        PRIO_SHOT, GRP_SHOT),
     [SFX_ML_CIRCULAR]  = SG(mlCircular,    PRIO_SHOT, GRP_SHOT),
     [SFX_ML_XPL]       = SG(mlXpl,         PRIO_XPL, GRP_XPL),
-    [SFX_ML_POWUP]     = S(mlPowUp,       PRIO_PICKUP),
+    [SFX_ML_POWUP]     = SL(mlPowUp,      PRIO_PICKUP, PRIO_PICKUP_LATE),
     [SFX_ML_REPETEA]   = S(mlRepetea,     PRIO_VOICE),
     [SFX_ML_ARENA]     = S(mlArena,       PRIO_VOICE),
     // La bomba y los rayos, cada uno en una sola muestra (las voces BOOM y
@@ -119,7 +141,19 @@ static const Sample samples[SFX_COUNT] =
     [SFX_ML_BTN_LONG]  = S(mlBtnLong,     PRIO_PICKUP),
 };
 
+// Las voces de arma de la tienda (triggerSpeech del GML)
+static const Sample voice[5] =
+{
+    S(spk0, PRIO_VOICE), S(spk1, PRIO_VOICE), S(spk2, PRIO_VOICE),
+    S(spk3, PRIO_VOICE), S(spk4, PRIO_VOICE),
+};
+
+static const u16 musicFrames[2] = FR(musMenu);
+
 #undef S
+#undef SG
+#undef SL
+#undef FR
 
 // Interruptores de la tienda (AudioToggle y musicToggle de MonsterLite,
 // S/globales.cs:457-494). Encendidos al arrancar; duran hasta apagar (sin
@@ -129,10 +163,13 @@ bool g_musicOn = TRUE;
 
 
 static u32 chEnd[3];        // vtimer en que acaba lo que suena (0: libre)
-static u8  chPrio[3];
+static u8  chPrio[3];       // prioridad al empezar
+static u8  chLate[3];       // prioridad pasados PICKUP_DECAY frames
+static u32 chBegin[3];      // vtimer en que empezó
 static u16 chSeq[3];        // orden de llegada, para desempatar
 static u8  chGroup[3];      // GRP_* de lo que suena
 static u16 seq;
+static u8  region;          // 0: PAL (50 Hz), 1: NTSC (60 Hz); índice de frames[]
 
 void Audio_init(void)
 {
@@ -140,11 +177,25 @@ void Audio_init(void)
 
     XGM2_loadDriver(TRUE);
 
-    for (i = 0; i < 3; i++) { chEnd[i] = 0; chPrio[i] = 0; chSeq[i] = 0; chGroup[i] = GRP_NONE; }
+    region = IS_PAL_SYSTEM ? 0 : 1;
+    for (i = 0; i < 3; i++)
+    {
+        chEnd[i] = 0; chPrio[i] = 0; chLate[i] = 0; chBegin[i] = 0;
+        chSeq[i] = 0; chGroup[i] = GRP_NONE;
+    }
     seq = 0;
 }
 
-static s16 pickChannel(u8 prio, u8 group)
+// La prioridad con la que suena ahora el canal (el paquete baja pasado un
+// rato: chLate).
+static u8 curPrio(u8 ch, u32 t)
+{
+    return ((t - chBegin[ch]) >= PICKUP_DECAY) ? chLate[ch] : chPrio[ch];
+}
+
+// El canal para un sonido nuevo, o -1. skip: canal que no se mira (el que
+// el driver acaba de rechazar), o -1.
+static s16 pickChannel(u8 prio, u8 group, s16 skip)
 {
     static const u8 order[2] = { SOUND_PCM_CH3, SOUND_PCM_CH2 };
     const u32 t = vtimer;
@@ -152,7 +203,7 @@ static s16 pickChannel(u8 prio, u8 group)
     u16 i;
 
     for (i = 0; i < 2; i++)
-        if (chEnd[order[i]] <= t) return order[i];
+        if ((order[i] != skip) && (chEnd[order[i]] <= t)) return order[i];
 
     // Lo que se repite (disparos e impactos) corta primero a otro de su
     // grupo, el más viejo: así en combate un canal se queda con los disparos y
@@ -163,6 +214,7 @@ static s16 pickChannel(u8 prio, u8 group)
         {
             const u8 ch = order[i];
 
+            if (ch == skip) continue;
             if ((chGroup[ch] == group) &&
                 ((best < 0) || ((u16)(seq - chSeq[ch]) > (u16)(seq - chSeq[best]))))
                 best = ch;
@@ -170,56 +222,74 @@ static s16 pickChannel(u8 prio, u8 group)
         if (best >= 0) return best;
     }
 
-    for (i = 0; i < 2; i++)
     {
-        const u8 ch = order[i];
+        // curPrio una vez por canal (se pedía hasta 3 veces por canal; en los
+        // frames al límite eso costaba un frame, verificador 2026-11-29).
+        u8 bestP = 0;
 
-        if (chPrio[ch] > prio) continue;
-        if ((best < 0) || (chPrio[ch] < chPrio[best]) ||
-            ((chPrio[ch] == chPrio[best]) &&
-             ((u16)(seq - chSeq[ch]) > (u16)(seq - chSeq[best]))))
-            best = ch;
+        for (i = 0; i < 2; i++)
+        {
+            const u8 ch = order[i];
+            u8 p;
+
+            if (ch == skip) continue;
+            p = curPrio(ch, t);
+            if (p > prio) continue;
+            if ((best < 0) || (p < bestP) ||
+                ((p == bestP) &&
+                 ((u16)(seq - chSeq[ch]) > (u16)(seq - chSeq[best]))))
+            {
+                best = ch;
+                bestP = p;
+            }
+        }
     }
 
     return best;
 }
 
-static void play(const u8 *data, u32 len, u16 frames, u8 prio, u8 group)
+// Al driver se le pasa la prioridad de después (late): XGM2 no deja cambiar
+// la de un canal que ya suena, y con la de antes rechazaría los disparos que
+// el port deja cortar al paquete pasados PICKUP_DECAY frames.
+static bool start(const Sample *s, s16 ch)
 {
-    const s16 ch = pickChannel(prio, group);
+    return XGM2_playPCMEx(s->data, s->len, (SoundPCMChannel)ch, s->late, FALSE, FALSE);
+}
+
+static void play(const Sample *s)
+{
+    s16 ch = pickChannel(s->prio, s->group, -1);
 
     if (ch < 0) return;
 
-    if (XGM2_playPCMEx(data, len, (SoundPCMChannel)ch, prio, FALSE, FALSE))
+    if (!start(s, ch))
     {
-        chEnd[ch] = vtimer + frames;
-        chPrio[ch] = prio;
-        chGroup[ch] = group;
-        chSeq[ch] = ++seq;
+        // El Z80 aún toca en ese canal algo de más prioridad que el port daba
+        // por acabado o cortable: se prueba el otro, una vez.
+        ch = pickChannel(s->prio, s->group, ch);
+        if ((ch < 0) || !start(s, ch)) return;
     }
+
+    chEnd[ch] = vtimer + s->frames[region];
+    chPrio[ch] = s->prio;
+    chLate[ch] = s->late;
+    chBegin[ch] = vtimer;
+    chGroup[ch] = s->group;
+    chSeq[ch] = ++seq;
 }
 
 void Audio_sfx(u8 id)
 {
     if (!g_soundOn || (id >= SFX_COUNT)) return;
 
-    play(samples[id].data, samples[id].len, samples[id].frames, samples[id].prio,
-         samples[id].group);
+    play(&samples[id]);
 }
 
 void Audio_speech(u16 weaponIndex)
 {
-    static const u8 *const voice[5] = { spk0, spk1, spk2, spk3, spk4 };
-    static const u32 voiceLen[5] = { sizeof(spk0), sizeof(spk1), sizeof(spk2),
-                                     sizeof(spk3), sizeof(spk4) };
-
     if (!g_soundOn || (weaponIndex >= 5)) return;
 
-    static const u16 voiceFrames[5] = { PCM_FRAMES(sizeof(spk0)), PCM_FRAMES(sizeof(spk1)),
-                                        PCM_FRAMES(sizeof(spk2)), PCM_FRAMES(sizeof(spk3)),
-                                        PCM_FRAMES(sizeof(spk4)) };
-
-    play(voice[weaponIndex], voiceLen[weaponIndex], voiceFrames[weaponIndex], PRIO_VOICE, GRP_NONE);
+    play(&voice[weaponIndex]);
 }
 
 void Audio_menuMusic(bool on)
@@ -229,8 +299,10 @@ void Audio_menuMusic(bool on)
         // El original la lanza una vez al entrar en el menú, sin bucle. Va
         // siempre al canal 1, con la prioridad máxima: ningún efecto la corta.
         XGM2_playPCMEx(musMenu, sizeof(musMenu), SOUND_PCM_CH1, PRIO_MUSIC, FALSE, FALSE);
-        chEnd[SOUND_PCM_CH1] = vtimer + PCM_FRAMES(sizeof(musMenu));
+        chEnd[SOUND_PCM_CH1] = vtimer + musicFrames[region];
         chPrio[SOUND_PCM_CH1] = PRIO_MUSIC;
+        chLate[SOUND_PCM_CH1] = PRIO_MUSIC;
+        chBegin[SOUND_PCM_CH1] = vtimer;
         chGroup[SOUND_PCM_CH1] = GRP_NONE;
         chSeq[SOUND_PCM_CH1] = ++seq;
     }
@@ -239,5 +311,6 @@ void Audio_menuMusic(bool on)
         XGM2_stopPCM(SOUND_PCM_CH1);
         chEnd[SOUND_PCM_CH1] = 0;
         chPrio[SOUND_PCM_CH1] = 0;
+        chLate[SOUND_PCM_CH1] = 0;
     }
 }

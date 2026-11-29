@@ -996,6 +996,9 @@ static bool storeInput(u16 pressed)
             if (g_coins < storePrice[stItem]) return FALSE;
             g_coins -= storePrice[stItem];
             g_weaponsBought |= (u16)(1 << w);
+            // Comprar ya no equipa: hay que forzar el repintado del estante
+            // para que salga el icono del arma nueva (verificador 2026-11-29).
+            shownWeapon = 0xFFFF;
             // Con la munición de UN paquete de esa arma (decisión del usuario
             // del 2026-11-28; en MonsterLite se compra sin munición).
             g_ammo[w] += Pow_packAmmo(w);
@@ -1125,7 +1128,9 @@ bool Menu_update(u16 pad, bool firstTime)
         if (on != splashShown)
         {
             splashShown = on;
-            if (on) drawRowOverHoles("PRESS START", (COLS - 11) / 2, ROW_CREDITS);
+            // Centrado con el logo (LOGO_CX, 166 px), no con la pantalla:
+            // 11 letras de 8 px, 44 a cada lado, a la celda más cercana.
+            if (on) drawRowOverHoles("PRESS START", (LOGO_CX - 44 + 4) / 8, ROW_CREDITS);
             else    Hole_clearTextRow(ROW_CREDITS);
         }
     }

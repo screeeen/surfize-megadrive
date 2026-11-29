@@ -92,12 +92,16 @@ TILESET barTile     "sprite/bar.png" NONE NONE ROW
 # Sonido. Los originales son Ogg Vorbis; tools/gm2md_audio.py los baja a PCM
 # de 8 bits mono a 13300 Hz, que es lo que reproduce el driver XGM2. Desde el
 # bloque 12 sólo quedan los del GML que no tienen equivalente en MonsterLite
-# (decisión del usuario del 2026-11-21: fuera los que nadie llama).
+# (decisión del usuario del 2026-11-21: fuera los que nadie llama). Desde la
+# auditoría de audio del 2026-11-29 todos los efectos y voces van
+# normalizados a -6 dBFS de pico y con fundidos (la música no se toca).
 # ---------------------------------------------------------------------------
 WAV sfxShot       "sound/sfxShot.wav"       XGM2
 WAV sfxLaser      "sound/sfxLaser.wav"      XGM2
 WAV sfxAranaMorte "sound/sfxAranaMorte.wav" XGM2
-WAV sfxDust       "sound/sfxDust.wav"       XGM2
+# aranamorteSnd + dustSnd sumados en una muestra (oExplosion, Effect_spawn):
+# auditoría de audio del 2026-11-29, P5. dustSnd no se usaba suelto.
+WAV sfxAranaDust  "sound/sfxAranaDust.wav"  XGM2
 WAV musMenu       "sound/musMenu.wav"       XGM2
 # triggerSpeech(): una voz por arma al cambiarla en el menu
 WAV spk0          "sound/spk0.wav"          XGM2
@@ -112,7 +116,9 @@ WAV spk4          "sound/spk4.wav"          XGM2
 # WAV y el AIFF de Assets/Sound con:  python3 tools/ml2md_audio.py
 # Desde la quinta entrega, la bomba y los rayos van mezclados en una muestra
 # cada uno (mlBombMix: Boom.wav, bombaamarilla y xplosions; mlRaysMix:
-# bombaamarilla y rays): las sueltas ya no se usan y no están.
+# bombaamarilla y rays): las sueltas ya no se usan y no están. Desde la
+# auditoría de audio del 2026-11-29, normalizados a -6 dBFS de pico, con
+# fundidos y mlCaralludo sin DC.
 # ---------------------------------------------------------------------------
 WAV mlShot        "sound/mlShot.wav"        XGM2
 WAV mlWBlock      "sound/mlWBlock.wav"      XGM2

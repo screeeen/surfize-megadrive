@@ -29,8 +29,11 @@ typedef enum
     // --- del GML -----------------------------------------------------------
     SFX_SHOT = 0,       // oBulletPara (shotSnd)
     SFX_LASER,          // oBomba del GML (laserSnd)
-    SFX_ARANAMORTE,     // oExplosion: explosiones de lo que sólo es del GML
-    SFX_DUST,           // oca: con aranamorte
+    SFX_ARANAMORTE,     // morteGusano: muerte del gusano
+    // aranamorteSnd + dustSnd en una sola muestra (auditoría de audio del
+    // 2026-11-29, P5): oExplosion los toca en el mismo paso. Ocupa el hueco
+    // del antiguo SFX_DUST, que sólo sonaba con aranamorte.
+    SFX_ARANA_DUST,     // oExplosion + oca: explosiones de lo que sólo es del GML
     // --- de MonsterLite (bloque 12), campo de SoundManager ------------------
     SFX_ML_SHOT,        // nBulletSnd: bala fina
     SFX_ML_WBLOCK,      // wBulletSnd
