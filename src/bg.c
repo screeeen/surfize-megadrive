@@ -81,7 +81,7 @@ static void drawRow(u16 r)
 
         // El mapa ya trae los bits de volteo en su sitio (12 y 11), así
         // que sólo falta la línea de paleta y la base del tileset.
-        row[c] = (BG_PAL << 13) | (m & 0x1800) | (bgBase + (m & 0x07FF));
+        row[c] = BG_HIDE ? 0 : ((BG_PAL << 13) | (m & 0x1800) | (bgBase + (m & 0x07FF)));
     }
 
     VDP_setTileMapDataRow(BG_B, row, r, 0, planeWidth, CPU);

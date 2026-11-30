@@ -159,4 +159,6 @@ Respuestas a las preguntas abiertas de `docs/MONSTERLITE_GAP.md` §6. Mandan sob
 - En la tienda (GEAR), izquierda y derecha cambian el arma equipada en cualquier fila, no sólo en el estante.
 - En las filas de armas de pago, el botón sólo compra: no equipa (ni la recién comprada) y, si ya está comprada, no hace nada.
 - Munición por paquete: LASER 25, PIVOT 10, PARA 20, CIRCULAR 10, MOIRE 30 (WBLOCK y TWAY sin cambios, 10).
+- Al pulsar START en el menú del encendido, la partida empieza sin sacudida (MonsterLite hace shake(4), `S/gameControl.cs:219`).
+- Prueba de todas las armas (`TEST_ALL_WEAPONS`): WBLOCK empieza sin munición, como en una consola recién encendida; la primera partida dispara la bala fina.
 - PARA: sin el haz de colores (object0/object1); sólo las balas azules, sin tope de una a la vez y una cada 4 frames. Reversible con `PARA_GML` 1.

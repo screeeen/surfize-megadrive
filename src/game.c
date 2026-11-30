@@ -576,7 +576,11 @@ void Game_init(void)
     g_weaponsBought = WPN_ML_MASK;
     {
         u16 w;
-        for (w = 0; w < WPN_COUNT; w++) g_ammo[w] = TEST_WEAPON_AMMO;
+        // WBLOCK no: es el arma equipada al encender y, con munición, la
+        // primera partida dispararía bloques en vez de la bala fina
+        // (2026-11-29, usuario). Su munición llega con los paquetes.
+        for (w = 0; w < WPN_COUNT; w++)
+            g_ammo[w] = (w == WPN_WBLOCK) ? 0 : TEST_WEAPON_AMMO;
     }
 #endif
     // Bloque 10: sin logros (en RAM, como el resto del progreso).
@@ -1402,14 +1406,11 @@ void Game_update(void)
     // según global.isMenu.
     if (Menu_update(pad, g_state == GAME_SPLASH))
     {
-        const bool fromSplash = (g_state == GAME_SPLASH);
-
         Menu_leave();
         Game_start();
-        // Tocar en el MENU de MonsterLite: shake(4) y partida
-        // (S/gameControl.cs:219). El PLAY del game over y de la tienda no
-        // sacude.
-        if (fromSplash) Shake_big(ML_SHAKE_START_F);
+        // En MonsterLite, tocar en el MENU sacude, shake(4), y empieza
+        // (S/gameControl.cs:219). Quitado por decisión del usuario del
+        // 2026-11-29: la primera partida empieza sin sacudida.
     }
     else
     {

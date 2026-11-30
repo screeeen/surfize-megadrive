@@ -89,7 +89,7 @@ void Shake_small(u16 frames);
 
 // Las llamadas, con su t de frames de Update pasado a frames (÷1.2, con el
 // mismo redondeo que GML_FRAMES) y su línea.
-#define ML_SHAKE_START_F    GML_FRAMES(4)   // shake(4):  menú -> partida, S/gameControl.cs:219
+#define ML_SHAKE_START_F    GML_FRAMES(4)   // shake(4):  menú -> partida, S/gameControl.cs:219 (sin uso desde el 2026-11-29: el usuario la quitó)
 #define ML_SHAKE_DEATH_F    GML_FRAMES(4)   // shake(4):  al acabar la cámara lenta, S/gameControl.cs:714
 #define ML_SHAKE_BOMB_F     GML_FRAMES(1)   // shake(1):  bomba, S/playerMovement.cs:206
 #define ML_SHAKE_RAYS_F     GML_FRAMES(10)  // shakeSmall(10): rayos, S/playerMovement.cs:217

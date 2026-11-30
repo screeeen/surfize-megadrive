@@ -32,6 +32,13 @@
 #define BG_HOLO_IDX     15
 #define BG_HOLO_COLOR   0x0E86      // 0x0BGR: (109, 146, 255)
 
+// PRUEBA TEMPORAL (petición del usuario del 2026-11-30): BG_HIDE 1 deja el
+// plano B vacío (tile 0) y se ve el color plano del original, ROOM_BG_COLOR,
+// para comparar. 0 vuelve a la imagen.
+#ifndef BG_HIDE
+#define BG_HIDE 1
+#endif
+
 // Cuántos fondos hay en la ROM (ver la tabla de src/bg.c).
 #define BG_COUNT 1
 
