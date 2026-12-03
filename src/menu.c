@@ -2,6 +2,7 @@
 #include "bg.h"
 #include "game.h"
 #include "resources.h"
+#include "doctor_art.h"
 #include "vramspr.h"
 #include "hole.h"
 #include "audio.h"
@@ -15,17 +16,37 @@
 #define ROW_MARQUEE     ((PLAYFIELD_H - GML_LEN(20)) / 8)   // fila 29
 #define COL_TEXT        (GML_POS(1600 * 25 / 100) / 8)      // WIDTH_OFFSET 0.25 -> col 10
 #define WEAPON_GAP      (GML_LEN(128) / 8)                  // 26 px -> 3 tiles
-// Game over de MonsterLite (bloque 5, S/gameOverSrc.cs), con la fuente del
-// sistema (Q16), dentro de la banda del menú, que ocupa las filas 12-19.
-#define GO_ROW_SCORE    12
-#define GO_ROW_COINS    13
-#define GO_ROW_LEVEL    14
-#define GO_ROW_RECORD   15
-#define GO_ROW_BEST     16
-#define GO_ROW_OPTIONS  18
-#define GO_COL          COL_TEXT
-#define GO_COL_PLAY     14
-#define GO_COL_GEAR     24
+// Game over (bloque 5, S/gameOverSrc.cs). Desde el 2026-12-03 (petición del
+// usuario) con jerarquía y alineado a la izquierda: SCORE, BEST, NEW RECORD!
+// y PLAY/GEAR con los glifos grandes (2 filas); LEVEL y COINS con la fuente
+// del sistema.
+#define GO_COL          4
+#define GO_ROW_SCORE    8           // "SCORE n", 8-9
+#define GO_ROW_BEST     11          // "BEST n", 11-12
+#define GO_ROW_RECORD   14          // NEW RECORD!: 14-16, la ola sube una fila
+#define GO_ROW_LEVEL    18
+#define GO_ROW_COINS    19
+#define GO_COL_NUM      (GO_COL + 12)   // las dos cifras, en columna
+#define GO_ROW_OPTIONS  22          // PLAY y GEAR, 22-23
+#define GO_COL_PLAY     GO_COL
+#define GO_COL_GEAR     (GO_COL + 12)
+#define GO_RECORD_TEXT  "NEW RECORD!"
+#define GO_RECORD_LEN   11
+#define GO_RECORD_EVERY 10          // segundos entre pasadas de la ola
+
+// El doctor (petición del usuario del 2026-12-03): sus 5 cuadros de
+// res/sprite/doctor.jpeg, sin añadir nada (tools/ml_doctor.py), en orden
+// aleatorio, a la derecha. Línea de paleta 0, en índices libres.
+#define DOC_COL         26
+// 14x14 tiles en las columnas 26-39, pegado al borde de abajo de lo que se ve
+#define DOC_ROW         (((IS_PAL_SYSTEM ? 240 : 224) / 8) - DOC_SIDE)
+#define DOC_HOLD        (IS_PAL_SYSTEM ? 150 : 180) // frames por cuadro: 3 segundos
+
+// PRUEBA PROVISIONAL (petición del usuario del 2026-12-03): 0 quita la banda
+// gris del game over; la tienda y los logros conservan la suya.
+#ifndef GO_BAND
+#define GO_BAND         0
+#endif
 
 // La tienda GEAR (bloque 5, S/StoreMenu.cs:171-618) va en una banda más
 // grande, de la fila 3 a la 27.
@@ -105,6 +126,10 @@ static u8   updAcc;         // 6 de Update por cada 5 de 50 Hz
 static u32  shownK, shownC;
 static bool goDrawn;        // las líneas fijas del game over ya están
 static u8   goChoice;       // 0 PLAY, 1 GEAR
+static u16  recordT;        // frames de la animación de NEW RECORD!
+static u16  docT;           // frames del game over, para el doctor
+static u8   docShown;       // el cuadro que está en la VRAM
+static u16  docRnd = 0xACE1;    // azar propio: random() es el de la partida
 static u8   shownChoice;
 static bool shownPlay;
 
@@ -123,6 +148,8 @@ static bool achDirty;
 
 static s16  bandTop = -1;   // filas del plano B que ha pisado la banda
 static s16  bandBottom = -1;
+
+static void loadDoctor(void);
 
 static void clearArea(void)
 {
@@ -254,6 +281,9 @@ void Menu_enter(void)
         shownK = shownC = 0xFFFFFFFFUL;
         goDrawn = FALSE;
         goChoice = 0;
+        recordT = 0;
+        docT = 0;
+        docShown = 0;
         shownChoice = 0xFF;
         shownPlay = FALSE;
     }
@@ -265,7 +295,9 @@ void Menu_enter(void)
     {
         const u16 *base = Bg_palette();
         u16 i;
-        u16 red[16];
+        // En RAM y no en la pila: va por la cola de DMA, que lee el array en
+        // el vblank, cuando esta función ya ha vuelto.
+        static u16 red[16];
 
         for (i = 0; i < 16; i++)
         {
@@ -278,6 +310,9 @@ void Menu_enter(void)
     }
 
     clearArea();
+    // En la VRAM de los iconos de arma (ver HUD_loadMenuGlyphs).
+    HUD_loadMenuGlyphs(weaponTileBase);
+    loadDoctor();
 
     // El fondo y los agujeros se quedan: en el original el menú se dibuja
     // encima del room, que sigue entero detrás. Sólo la banda pisa las filas
@@ -340,7 +375,9 @@ static void fillBand(s16 top, s16 bottom);
 // centrada en FIRST_ROW_HEIGHT, que aquí son filas de tiles.
 static void drawBar(void)
 {
-    const s16 half = barHeight / 2;
+    // x5/4: la banda del GML llega a las filas 12-19 y el game over necesita
+    // las 6-25.
+    const s16 half = (barHeight * 5) / 4;
 
     if (barHeight == shownBar) return;
     shownBar = barHeight;
@@ -632,7 +669,8 @@ static void flashStep(void)
     // f / 60 en 1/1024: una multiplicación de 16 bits por canal en vez de
     // una división de 32.
     const s16 f1024 = (s16)((((counterK > 60) ? 60 : counterK) * 1024) / 60);
-    u16 pal[16];
+    // En RAM y no en la pila: va por la cola de DMA (ver Menu_enter).
+    static u16 pal[16];
     bool done = TRUE;
     u16 i, k;
 
@@ -710,35 +748,173 @@ static void drawLine(const char *text, u16 col, u16 row, u16 width)
     VDP_drawText(line, col, row);
 }
 
+// NEW RECORD!: las letras entran una a una (cada 3 f) y una ola las levanta
+// 8 px de una en una; la ola vuelve a pasar cada GO_RECORD_EVERY segundos.
+// Sólo se reescribe cuando cambia algo.
+
+// Dos celdas de la fila 'row' vuelven a tener sólo los agujeros, por la cola
+// de DMA como las letras: por la CPU la letra salía un frame partida.
+static void restoreCells(u16 col, u16 row)
+{
+    u16 line[64];
+
+    Hole_rowTiles(row, line, planeWidth);
+    VDP_setTileMapDataRow(BG_A, &line[col], row, col, 2, DMA_QUEUE_COPY);
+}
+
+// La letra i del rótulo, en su sitio (up = 0) o levantada (up = 1). El hueco
+// entre palabras no se escribe: no taparía nada más que agujeros.
+static void recordLetter(u16 i, u16 up)
+{
+    const char one[2] = { GO_RECORD_TEXT[i], 0 };
+
+    if (one[0] != ' ') HUD_drawBig(one, GO_COL + (i * 2), GO_ROW_RECORD + 1 - up);
+}
+
+static void drawRecord(void)
+{
+    const u16 intro = GO_RECORD_LEN * 3;
+    const u16 every = GO_RECORD_EVERY * (IS_PAL_SYSTEM ? 50 : 60);
+    const u16 t = recordT++;
+    u16 i;
+
+    if (recordT >= (intro + every)) recordT = intro;
+    if (t % 3) return;
+
+    if (t < intro)
+    {
+        recordLetter(t / 3, 0);
+        return;
+    }
+
+    // La letra 'i' sube y la anterior vuelve a su sitio.
+    i = (t - intro) / 3;
+    if (i > GO_RECORD_LEN) return;
+    if ((i > 0) && (GO_RECORD_TEXT[i - 1] != ' '))
+    {
+        restoreCells(GO_COL + ((i - 1) * 2), GO_ROW_RECORD);
+        recordLetter(i - 1, 0);
+    }
+    if ((i < GO_RECORD_LEN) && (GO_RECORD_TEXT[i] != ' '))
+    {
+        restoreCells(GO_COL + (i * 2), GO_ROW_RECORD + 2);
+        recordLetter(i, 1);
+    }
+}
+
+// Los tiles del doctor van en VRAM que en el game over no se ve (0 tiles más),
+// en tres trozos: la del logo del splash (que no vuelve sin reiniciar), la de
+// los iconos de MonsterLite y la que dejan las 32 letras en la de los otros
+// iconos. Caben 129: DOC_USED y el liso.
+static u16 docTile(u16 i)
+{
+    const u16 logo = logoTiles.numTile;
+    const u16 ml = weaponMlTiles.numTile;
+
+    if (i < logo) return logoTileBase + i;
+    if (i < (logo + ml)) return weaponMlBase + (i - logo);
+
+    return weaponTileBase + 32 + (i - logo - ml);
+}
+
+// Sube los 'n' tiles de 'src' a los huecos desde 'first', un envío por trozo.
+static void docUpload(const u32 *src, u16 first, u16 n, TransferMethod tm)
+{
+    while (n)
+    {
+        u16 run = 1;
+
+        while ((run < n) && (docTile(first + run) == (docTile(first) + run))) run++;
+        VDP_loadTileData(src, docTile(first), run, tm);
+        src += run * 8;
+        first += run;
+        n -= run;
+    }
+}
+
+static void loadDoctor(void)
+{
+    u16 i;
+
+    docUpload(doctorTiles.tiles, 0, DOC_USED, DMA);
+    for (i = 0; i < 16; i++)
+        if (docPalette[i] != 0xFFFF) PAL_setColor((PAL0 * 16) + i, docPalette[i]);
+}
+
+static void drawDoctor(void)
+{
+    const u16 t = docT++;
+    u8 frame;
+
+    if (t == 0)
+    {
+        u16 line[64];
+        u16 x, y;
+
+        // Las celdas sin figura se quedan con lo que había (los agujeros).
+        for (y = 0; y < DOC_SIDE; y++)
+        {
+            Hole_rowTiles(DOC_ROW + y, line, planeWidth);
+            for (x = 0; x < DOC_SIDE; x++)
+            {
+                const u16 k = docMap[(y * DOC_SIDE) + x];
+
+                if (k < DOC_USED)
+                    line[DOC_COL + x] = TILE_ATTR_FULL(PAL0, TRUE, FALSE, FALSE, docTile(k));
+            }
+            VDP_setTileMapDataRow(BG_A, &line[DOC_COL], DOC_ROW + y, DOC_COL, DOC_SIDE, DMA_QUEUE_COPY);
+        }
+    }
+
+    if ((t % DOC_HOLD) == (DOC_HOLD - 1))
+    {
+        // xorshift de 16 bits; uno de los OTROS cuadros, para que cambie siempre.
+        docRnd ^= docRnd << 7;
+        docRnd ^= docRnd >> 9;
+        docRnd ^= docRnd << 8;
+        frame = (docShown + 1 + (docRnd % (DOC_FRAMES - 1))) % DOC_FRAMES;
+        docShown = frame;
+        docUpload(doctorTiles.tiles + (frame * DOC_USED * 8), 0, DOC_USED, DMA_QUEUE);
+    }
+}
+
 static void drawGameOver(void)
 {
     char buf[COLS + 1];
 
-    // Las líneas fijas: LEVEL, NEW RECORD! y BEST SCORE (gameOverSrc,
-    // 200-264). "LAST SCORE" no se dibuja en el original (Q15).
+    // Las líneas fijas: SCORE, BEST y LEVEL (gameOverSrc, 200-264). "LAST
+    // SCORE" no se dibuja en el original (Q15).
     if (!goDrawn)
     {
         goDrawn = TRUE;
-        sprintf(buf, "LEVEL: %u!", g_level);
-        drawLine(buf, GO_COL, GO_ROW_LEVEL, 20);
-        drawLine((g_score > g_bestAtStart) ? "NEW RECORD!" : "", GO_COL, GO_ROW_RECORD, 20);
-        labelNum(buf, "BEST SCORE: ", g_lastScore);
-        drawLine(buf, GO_COL, GO_ROW_BEST, 24);
+        HUD_drawBig("SCORE", GO_COL, GO_ROW_SCORE);
+        // La palabra y la cifra por separado: el hueco no corta agujeros.
+        HUD_drawBig("BEST", GO_COL, GO_ROW_BEST);
+        fmtU32(buf, g_lastScore);
+        HUD_drawBig(buf, GO_COL_NUM, GO_ROW_BEST);
+        sprintf(buf, "LEVEL %u", g_level);
+        // drawLine y no drawRowOverHoles, que reescribe la fila entera y se
+        // llevaría al doctor.
+        drawLine(buf, GO_COL, GO_ROW_LEVEL, strlen(buf));
     }
 
+    // Las cifras sólo crecen mientras cuentan: la nueva tapa a la anterior.
     if (counterK != shownK)
     {
         shownK = counterK;
-        labelNum(buf, "SCORE: ", counterK);
-        drawLine(buf, GO_COL, GO_ROW_SCORE, 24);
+        fmtU32(buf, counterK);
+        HUD_drawBig(buf, GO_COL_NUM, GO_ROW_SCORE);
     }
 
     if (counterC != shownC)
     {
         shownC = counterC;
-        labelNum(buf, "COINS COLLECTED: ", counterC);
-        drawLine(buf, GO_COL, GO_ROW_COINS, 26);
+        labelNum(buf, "COINS COLLECTED ", counterC);
+        drawLine(buf, GO_COL, GO_ROW_COINS, strlen(buf));
     }
+
+    drawDoctor();
+    if (g_score > g_bestAtStart) drawRecord();
 
     // PLAY sólo aparece cuando SCORE ha terminado; GEAR, siempre.
     {
@@ -748,8 +924,10 @@ static void drawGameOver(void)
         {
             shownPlay = playOn;
             shownChoice = goChoice;
-            drawLine(playOn ? ((goChoice == 0) ? ">PLAY" : " PLAY") : "", GO_COL_PLAY, GO_ROW_OPTIONS, 6);
-            drawLine((goChoice == 1) ? ">GEAR" : " GEAR", GO_COL_GEAR, GO_ROW_OPTIONS, 6);
+            if (playOn) HUD_drawBig("PLAY", GO_COL_PLAY, GO_ROW_OPTIONS);
+            HUD_drawBig("GEAR", GO_COL_GEAR, GO_ROW_OPTIONS);
+            drawLine((playOn && (goChoice == 0)) ? ">" : " ", GO_COL_PLAY - 2, GO_ROW_OPTIONS + 1, 1);
+            drawLine((goChoice == 1) ? ">" : " ", GO_COL_GEAR - 2, GO_ROW_OPTIONS + 1, 1);
         }
     }
 }
@@ -797,16 +975,21 @@ static void storeOpen(void)
     stItem = 0;
     stDirty = TRUE;
 
+    // Las líneas grandes del game over van por la cola de DMA: se vacía antes
+    // de borrar el plano (ver Menu_leave). Y los iconos del estante vuelven a
+    // su VRAM, que el game over usa para letras.
+    DMA_flushQueue();
+    VDP_loadTileSet(&weaponTiles, weaponTileBase, DMA);
+    VDP_loadTileSet(&weaponMlTiles, weaponMlBase, DMA);
+
     // El HUD, ya fuera: el plano se borra aquí abajo.
     HUD_hideNow();
 
     // Fuera el game over (sus filas vuelven a tener sólo agujeros, que la
     // banda tapa) y la banda grande.
-    for (r = 0; r < (PLAYFIELD_H / 8); r++)
-    {
-        if (r == ROW_MARQUEE) continue;
-        Hole_clearTextRow(r);
-    }
+    // La fila de la marquesina también: ahí llega el doctor.
+    for (r = 0; r < (PLAYFIELD_H / 8); r++) Hole_clearTextRow(r);
+    marqueeDirty = TRUE;
     fillBand(ST_ROW_TOP, ST_ROW_BOTTOM);
     shownWeapon = 0xFFFF;
 }
@@ -1065,7 +1248,7 @@ bool Menu_update(u16 pad, bool firstTime)
     {
         // t += STEP hasta FIRST_STEP
         if (barHeight < MENU_FIRST_STEP) barHeight += MENU_STEP;
-        drawBar();
+        if (GO_BAND) drawBar();
 
         // La cuenta va a 60 Hz como en MonsterLite: 6 frames de Update por
         // cada 5 de los nuestros.
@@ -1096,9 +1279,9 @@ bool Menu_update(u16 pad, bool firstTime)
             if (fanfare) Audio_sfx(SFX_ML_CARALLUDO);
         }
 
+        // Sin marquesina en el game over (petición del usuario del
+        // 2026-12-03); la tienda la conserva.
         drawGameOver();
-        drawMarquee(marquee[(g_weaponIndex < WPN_COUNT) ? g_weaponIndex : 0],
-                    strlen(marquee[(g_weaponIndex < WPN_COUNT) ? g_weaponIndex : 0]));
 
         if (pressed & (BUTTON_LEFT | BUTTON_RIGHT)) goChoice ^= 1;
 

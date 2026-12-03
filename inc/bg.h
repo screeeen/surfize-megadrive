@@ -36,7 +36,7 @@
 // plano B vacío (tile 0) y se ve el color plano del original, ROOM_BG_COLOR,
 // para comparar. 0 vuelve a la imagen.
 #ifndef BG_HIDE
-#define BG_HIDE 1
+#define BG_HIDE 0
 #endif
 
 // Cuántos fondos hay en la ROM (ver la tabla de src/bg.c).

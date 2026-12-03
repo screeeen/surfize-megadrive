@@ -162,3 +162,9 @@ Respuestas a las preguntas abiertas de `docs/MONSTERLITE_GAP.md` §6. Mandan sob
 - Al pulsar START en el menú del encendido, la partida empieza sin sacudida (MonsterLite hace shake(4), `S/gameControl.cs:219`).
 - Prueba de todas las armas (`TEST_ALL_WEAPONS`): WBLOCK empieza sin munición, como en una consola recién encendida; la primera partida dispara la bala fina.
 - PARA: sin el haz de colores (object0/object1); sólo las balas azules, sin tope de una a la vez y una cada 4 frames. Reversible con `PARA_GML` 1.
+
+## Game over con jerarquía (petición del usuario, 2026-12-03)
+
+SCORE (rótulo y cifra), BEST, NEW RECORD! (animado: las letras entran una a una y luego las recorre una ola) y PLAY/GEAR van con los glifos grandes de sFont2; LEVEL y COINS COLLECTED, centrados con la fuente del sistema. La banda crece a las filas 6-25 (en el GML y el port anterior, 12-19). Las letras N W D ! P A Y G se suben al entrar en el game over a la VRAM de los iconos de arma (0 tiles más) y la tienda vuelve a subir los iconos.
+
+- Game over (2026-12-03): SCORE y su cifra en la misma línea; retrato animado del doctor a la derecha, con los 5 cuadros del usuario (res/sprite/doctor.jpeg) sin añadir nada.

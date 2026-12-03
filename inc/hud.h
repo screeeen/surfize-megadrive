@@ -25,8 +25,8 @@
 //                           bloque 10, invención (ver src/hud.c)
 //
 // La línea de arriba va con los glifos grandes de sFont2 del GML (16 px, el
-// tamaño de MonsterLite en apaisado: W/18), con C y R dibujadas en su
-// estilo; lo demás, con la fuente del sistema (Q16). Todo con la sombra de
+// tamaño de MonsterLite en apaisado: W/18), con la C y la R originales
+// de sFont2; lo demás, con la fuente del sistema (Q16). Todo con la sombra de
 // MonsterLite pintada en los tiles. Las filas 0-4 bajan deslizándose al
 // empezar la partida y suben al acabar, como el GUI.BeginGroup de
 // MonsterLite. Medidas, colores y divergencias en docs/PORT_AUDIT_GML.md,
@@ -86,9 +86,13 @@ void HUD_levelHold(bool on);
 void HUD_waveAlert(void);
 
 // Escribe 's' con los glifos grandes de sFont2 (2x2 tiles por letra) en el
-// plano A, desde la columna 'col' y la fila 'row'. Sólo están en VRAM los
-// que usa el HUD ("BULETS", "COR" y las cifras); los demás salen en blanco.
+// plano A, desde la columna 'col' y la fila 'row', por la cola de DMA. En
+// VRAM están los que usa el HUD ("BULETS", "COR" y las cifras) y, en el game
+// over, los de HUD_loadMenuGlyphs; los demás salen en blanco.
 void HUD_drawBig(const char *s, s16 col, s16 row);
+
+// Sube "NWD!PAYG" en grande (32 tiles desde 'base'). Sólo para el game over.
+void HUD_loadMenuGlyphs(u16 base);
 
 // Lectura de desarrollo: FPS y carga de CPU, en el mismo sitio donde el
 // original pintaba su contador (oInGameHUD dibuja "FPS = " en 132,52).

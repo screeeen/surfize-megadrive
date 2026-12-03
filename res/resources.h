@@ -42,7 +42,6 @@ extern const SpriteDefinition debrisSprite;
 extern const SpriteDefinition muerteSprite;
 extern const SpriteDefinition beamSprite;
 extern const SpriteDefinition digitSprite;
-extern const SpriteDefinition dotSprite;
 extern const SpriteDefinition trailSprite;
 extern const TileSet lineSegTiles;
 extern const SpriteDefinition holoRingSprite;
@@ -55,6 +54,7 @@ extern const TileSet weaponTiles;
 extern const TileSet weaponMlTiles;
 extern const TileSet hudFont;
 extern const TileSet logoTiles;
+extern const TileSet doctorTiles;
 extern const Image silogoImage;
 extern const TileSet barTile;
 

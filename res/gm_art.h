@@ -100,11 +100,8 @@ static const s8 snakeTailOffY[8] = {
 
 // hudfont.png: los glifos que usa el HUD, 2x2 tiles cada uno.
 #define HUD_FONT_CELL 16
-#define HUD_FONT_GLYPHS 25
-static const char hudFontChars[] = "BULETSKIA0123456789OPNXre";
+#define HUD_FONT_GLYPHS 32
+static const char hudFontChars[] = "BULETSKIA0123456789OPNXreCRWDYG!";
 
-// dot.png: una animacion por color (azul, plata, amarillo).
-#define DOT_CELL 8
-#define DOT_COLORS 3
 
 #endif

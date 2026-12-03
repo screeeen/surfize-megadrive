@@ -799,30 +799,6 @@ def digits_sheet():
 # La nave queda unida a cada replica por una linea azul. El VDP no dibuja
 # lineas, asi que se encadenan puntos: este es el punto.
 # ---------------------------------------------------------------------------
-# Y oRay/Draw_0 hace lo mismo pero con rayos del jugador a CADA agujero:
-#
-#   draw_set_color(choose(c_blue,c_yellow,c_silver))
-#   for (cada oAgujerSuper) { draw_curve(oPlayer.x,oPlayer.y, g.x,g.y, ...) x3 }
-#
-# o sea que mientras arde la mecha del rayo la pantalla se llena de descargas
-# que cambian de color cada frame. Un punto por color: azul para la linea a
-# las replicas y los tres para el rayo.
-DOT_CELL = 8
-DOT_COLORS = [5, 11, 3]     # azul, plata (el 219), amarillo
-
-
-def dot_sheet():
-    cell = DOT_CELL
-    rows = []
-    for ci in DOT_COLORS:
-        idx = bytearray(cell * cell)
-        for y in range(cell // 2 - 1, cell // 2 + 2):
-            for x in range(cell // 2 - 1, cell // 2 + 2):
-                idx[y * cell + x] = ci
-        rows.append([idx])
-    _write_rows("dot.png", rows, cell)
-
-
 # ---------------------------------------------------------------------------
 # Fuente del HUD
 #
@@ -839,7 +815,7 @@ HUD_FONT_CELL = 16
 # Las letras de BULLETS/KILLS del HUD y las de KILLS/TOP/NEXT del menú, que
 # oMenu/Draw_0 también pinta con global.myFont (sFont2). "re" es el NEXT del
 # final, cuando ya está todo desbloqueado (minúsculas en la hoja de sFont2).
-HUD_CHARS = "BULETSKIA0123456789OPNXre"
+HUD_CHARS = "BULETSKIA0123456789OPNXreCRWDYG!"
 
 
 def hud_font():
@@ -1056,9 +1032,6 @@ def write_header():
         f.write(f"#define HUD_FONT_CELL {HUD_FONT_CELL}\n")
         f.write(f"#define HUD_FONT_GLYPHS {len(HUD_CHARS)}\n")
         f.write('static const char hudFontChars[] = "%s";\n\n' % HUD_CHARS)
-        f.write("// dot.png: una animacion por color (azul, plata, amarillo).\n")
-        f.write(f"#define DOT_CELL {DOT_CELL}\n")
-        f.write(f"#define DOT_COLORS {len(DOT_COLORS)}\n")
         f.write("\n#endif\n")
     print(f"  {os.path.relpath(HDR)}")
 
@@ -1106,7 +1079,6 @@ def main():
     muerte_sheet()
     beam_sheet()
     digits_sheet()
-    dot_sheet()
 
     ground_sheet()
 

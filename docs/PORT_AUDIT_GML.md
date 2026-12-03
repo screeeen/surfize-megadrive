@@ -2955,7 +2955,7 @@ En el arnés el nivel sube 5 veces en 600 frames; una copia instrumentada de la 
 | "!!!" dura 26 f y no 25 | `oleadaT < 0`: 31 frames de `Update`, no 30 (§2.8 corregido) | — |
 | Todos los textos nuevos a 8 px (fuente del sistema) | Q16. En MonsterLite: ARENA! 20 px, el mensaje de nivel 13 y 5 px, BEST/LEVEL 4,6 px, UPGRADE AT 12 px de dispositivo | Los grandes se ven más pequeños y los pequeños más grandes |
 | SCORE hasta 999 999; las balas hasta 9999 y recortadas a 9 si no caben junto a la puntuación | 20 glifos de 16 px en 320; con SCORE en grande quedan 8 para las cifras y un hueco. El nivel 17 empieza en 1 179 648 | Por encima de 999 999 la cifra se queda en 999 999. Con muchas balas y mucha puntuación, la cifra de balas sale en 9 (**Q23**) |
-| **C y R de la fuente grande dibujadas para el port** | sFont2 del GML no las tiene y el usuario pidió SCORE del mismo tamaño que BULLETS. Invención de arte (sólo forma): trazo de 4 px y escalones de 2 px como la K, la C con la barra de la E | — |
+| ~~C y R de la fuente grande dibujadas para el port~~ (retirado el 2026-12-03) | sFont2 sí las tiene: sólo faltaban en la hoja recortada. Ahora van en hudfont.png (`HUD_CHARS`, tools/gm2md.py), por petición del usuario | — |
 | El HUD se desliza a saltos de 8 px (5 escalones al entrar y 5 al salir), no píxel a píxel | El plano A lleva también los agujeros y el texto de partida: no se puede desplazar; la ventana tiene su mapa ocupado por los tiles del menú | Se ve entrar y salir, a escalones |
 | Al abrir la tienda el HUD se quita de golpe | La tienda borra el plano entero | En MonsterLite seguiría subiendo detrás |
 | El mensaje de nivel no se desliza con el grupo | En partida el grupo ya está en su sitio antes de que pueda subir el nivel (la nave entra a los 40 f), y fuera de partida el mensaje no se dibuja | — |
@@ -4855,3 +4855,15 @@ MOIRE).
 | 2026-11-06 | FASE 7: PIVOT, réplica y los 3 power-ups | ✅ `make` exit 0 sin avisos, ROM 85,6 KB, 22187 B de actividad en 5 s |
 | 2026-11-06 | FASE 7: presupuesto de sprites | ✅ 79 de 80 objetos (jugador 1 + proyectiles 14 + explosiones 4 + arañas 8 + gusanos 52), VRAM 347 de 600 tiles |
 | 2026-11-06 | FASE 3: API de SGDK 2.12 comprobada en `$GDK/inc` | ✅ `VDP_setScreenHeight240` (sólo PAL), `IS_PAL_SYSTEM`, `F16_normalizeAngle` admite negativos, `F16_getAngle` da 90 para dy>0 (Y hacia abajo), tabla trigonométrica de 1 grado |
+
+## Game over rediseñado (2026-12-03, petición del usuario)
+
+Sustituye la disposición del bloque 5: banda en las filas 6-25; "SCORE" y su cifra (6-9), "BEST n" (11-12) y NEW RECORD! (14-16) en glifos grandes centrados; LEVEL (18) y COINS COLLECTED (20) con la fuente del sistema; PLAY/GEAR grandes (22-23) con ">" delante. NEW RECORD! entra letra a letra y luego lo recorre una ola. N W D ! P A Y G van en la VRAM de los iconos de arma (`HUD_loadMenuGlyphs`); `storeOpen` vacía la cola de DMA y vuelve a subir los iconos. Sin verificador.
+
+Ajustes del mismo día (petición del usuario): todo alineado a la izquierda (columna 4); SCORE baja a la fila 8 (cifra 10-11, BEST 13-14, NEW RECORD! 15-17, LEVEL 19, COINS 20, PLAY/GEAR 22-23); la ola de NEW RECORD! pasa una vez cada 10 s; banda gris quitada **provisionalmente** (`GO_BAND` 0 en src/menu.c). Sin banda, las letras grandes cortan en rectángulo los agujeros que pisan.
+
+El doctor (2026-12-03): los 5 cuadros de res/sprite/doctor.jpeg (arte del usuario, sin nada añadido), `tools/ml_doctor.py` -> res/sprite/doctor.png y res/doctor_art.h. 14x14 tiles en columnas 26-39, filas 8-21, en bucle a 12 f por cuadro (el orden de la imagen). 0 tiles de VRAM más: usa la del logo, la de los iconos de MonsterLite y la libre de los otros iconos; 4 KB de DMA por cambio de cuadro. Colores en PAL0 1-4 y 6-11 (negro, el 12). SCORE en una línea (fila 8), BEST 11, NEW RECORD! 14-16, LEVEL 18, COINS 19, PLAY/GEAR 22. Sin verificador.
+
+Más ajustes (2026-12-03, usuario): el game over sin marquesina; el doctor sin fondo (transparente), un cuadro cada 3 s y pegado al borde inferior (filas 16-29 en PAL, 14-27 en NTSC); el aviso de logro, en el game over, pasa a la fila 6. Las celdas con figura que pisan un agujero lo cortan.
+Después: los cuadros del doctor salen en orden aleatorio, sin repetir el que está (xorshift propio en src/menu.c, para no mover el random() de la partida).
+El doctor temblaba: los cuadros del JPEG van desplazados 1-3 px entre sí. `tools/ml_doctor.py` los cala contra el primero y toma de éste la silueta y las líneas negras en los cinco; de cada cuadro, sólo los colores.

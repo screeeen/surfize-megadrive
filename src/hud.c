@@ -23,11 +23,10 @@
 // MonsterLite en apaisado (bulletsSt y killsSt, W/18 = 17,8 px a 320). Van
 // en bloques de 2x2 tiles.
 //
-// La hoja trae 25 glifos ("BULETSKIA0123456789OPNXre", de cuando el HUD y el
-// menú del GML escribían KILLS, TOP y NEXT en grande), pero el HUD sólo usa
-// las letras de BULLETS y las cifras: se suben esas 16 y no las 25. Son 36
-// tiles menos, que pagan los tiles nuevos de este bloque (ver
-// HUD_initGraphics).
+// La hoja trae 27 glifos ("BULETSKIA0123456789OPNXreCR"; los 25 primeros de
+// cuando el HUD y el menú del GML escribían KILLS, TOP y NEXT en grande),
+// pero el HUD sólo usa las letras de BULLETS y SCORE y las cifras: se suben
+// esas 19 (bigChars) y no las 27. Son 32 tiles menos.
 // ---------------------------------------------------------------------------
 #define HUD_GLYPH_TILES 2
 #define HUD_SHEET_COLS  (HUD_FONT_GLYPHS * HUD_GLYPH_TILES)
@@ -42,15 +41,6 @@ static u16 bigBase;
 // dirección impar (shownS + 5) y el 68000 paraba con ADDRESS ERROR.
 static u16 bigAttr[256];
 
-
-// C y R no están en sFont2 (la hoja del GML trae BULETSKIA0123456789OPNXre).
-// Dibujadas con su trazo: 4 px de grueso y 2 de alto por paso, la C con la
-// barra de la E y el lado de la O, la R con la cabeza de la P y la pierna
-// en escalones de 2 px como la K. Una fila de 16 px por u16, el bit 15 a la
-// izquierda; la sombra se les pone como a las demás. Invención de arte
-// (sólo forma), anotada en docs/PORT_AUDIT_GML.md.
-static const u16 bigGlyphC[16] = { 0x3FFC, 0x3FFC, 0xF000, 0xF000, 0xF000, 0xF000, 0xF000, 0xF000, 0xF000, 0xF000, 0xF000, 0xF000, 0x3FFC, 0x3FFC, 0x0000, 0x0000 };
-static const u16 bigGlyphR[16] = { 0xFFF0, 0xFFF0, 0xF03C, 0xF03C, 0xF03C, 0xF03C, 0xFFF0, 0xFFF0, 0xF3C0, 0xF3C0, 0xF0F0, 0xF0F0, 0xF03C, 0xF03C, 0x0000, 0x0000 };
 
 
 // Las cifras en amarillo (BEST y COINS: "<color=yellow>" en S/HUD.cs:329,
@@ -297,16 +287,6 @@ static u16 yellowTile(char c)
 // ---------------------------------------------------------------------------
 // Glifos grandes
 // ---------------------------------------------------------------------------
-static u8 bigSlot(char c)
-{
-    u16 i;
-
-    for (i = 0; i < HUD_BIG_GLYPHS; i++)
-        if (bigChars[i] == c) return (u8)i;
-
-    return 0xFF;
-}
-
 // Las dos filas de tiles de la cadena se escriben de una vez cada una, por
 // la cola de DMA: con VDP_setTileMapXY tile a tile eran ~1000 ciclos por
 // tile (medido en el bloque 9), 16 000 por cada cambio de BULLETS, o sea en
@@ -321,16 +301,14 @@ void HUD_drawBig(const char *s, s16 col, s16 row)
 
     while (*s && ((col + n + 1) < HUD_COLS))
     {
-        const u8 g = bigSlot(*s++);
+        const u16 t = bigAttr[(u8)*s++];
 
-        if (g == 0xFF)
+        if (!t)
         {
             top[n] = top[n + 1] = bottom[n] = bottom[n + 1] = 0;
         }
         else
         {
-            const u16 t = TILE_ATTR_FULL(PAL2, TRUE, FALSE, FALSE, bigBase + (g * 4));
-
             top[n] = t;
             top[n + 1] = t + 1;
             bottom[n] = t + 2;
@@ -434,9 +412,62 @@ static void recolor(char c, u16 idx, u16 dst)
     VDP_loadTileData(t, dst, 1, CPU);
 }
 
+// Compone el glifo grande 'c' de hudFont, con su sombra, y lo sube a los 4
+// tiles desde 'dst'.
+static void loadBig(char c, u16 dst)
+{
+    u16 g = 0, y, tx, ty;
+    u32 white[HUD_GLYPH_TILES][16];
+
+    while ((g < HUD_FONT_GLYPHS) && (hudFontChars[g] != c)) g++;
+
+    for (tx = 0; tx < HUD_GLYPH_TILES; tx++)
+        for (y = 0; y < 16; y++)
+        {
+            const u32 v = hudFont.tiles[((((y >> 3) * HUD_SHEET_COLS) + (g * HUD_GLYPH_TILES) + tx) * 8)
+                                        + (y & 7)];
+            // nibble == 8: bit 3 sí y los otros no
+            const u32 m = ((v >> 3) & ~(v >> 2) & ~(v >> 1) & ~v) & 0x11111111;
+
+            white[tx][y] = (m << 4) - m;
+        }
+
+    for (ty = 0; ty < HUD_GLYPH_TILES; ty++)
+        for (tx = 0; tx < HUD_GLYPH_TILES; tx++)
+        {
+            u32 t[8];
+            u16 w;
+
+            for (w = 0; w < 8; w++)
+            {
+                const u16 yy = (ty * 8) + w;
+                const u32 sh = (yy >= 2) ? (white[tx][yy - 2] & ~white[tx][yy]) : 0;
+
+                t[w] = (white[tx][yy] & 0x88888888UL) | (sh & 0x11111111UL);
+            }
+            VDP_loadTileData(t, dst + (ty * 2) + tx, 1, CPU);
+        }
+}
+
+// Las letras grandes que sólo salen en el game over (NEW RECORD!, PLAY,
+// GEAR). No queda VRAM para tenerlas fijas: van en la de los iconos de arma,
+// que en esa pantalla no se ven (la tienda los vuelve a subir).
+static const char menuChars[] = "NWD!PAYG";
+
+void HUD_loadMenuGlyphs(u16 base)
+{
+    u16 i;
+
+    for (i = 0; i < (sizeof(menuChars) - 1); i++)
+    {
+        loadBig(menuChars[i], base + (i * 4));
+        bigAttr[(u8)menuChars[i]] = TILE_ATTR_FULL(PAL2, TRUE, FALSE, FALSE, base + (i * 4));
+    }
+}
+
 void HUD_initGraphics(void)
 {
-    u16 i, ty, tx;
+    u16 i;
 
     textAttr = TILE_ATTR(VDP_getTextPalette(), VDP_getTextPriority(), FALSE, FALSE);
     for (i = 1; i < 16; i++)
@@ -446,7 +477,7 @@ void HUD_initGraphics(void)
         lumTab[i] = 1 + (c & 0xE) + ((c >> 4) & 0xE) + ((c >> 8) & 0xE);
     }
 
-    // Los 16 glifos grandes que se usan, en bloques de 4 tiles seguidos, con
+    // Los 19 glifos grandes que se usan, en bloques de 4 tiles seguidos, con
     // la sombra de MonsterLite (decisión del usuario del 2026-11-20):
     // BULLETS y SCORE se pintan en negro offsetLetterShadow * 2 = 8 px de
     // 768 más abajo (S/HUD.cs:286-290, 350-351), 2,5 px aquí -> 2. La
@@ -455,55 +486,7 @@ void HUD_initGraphics(void)
     // en diagonal que traía sFont2 del GML (índice 1). La sombra va en el
     // índice 1 de PAL2, negro.
     bigBase = VTile_alloc(HUD_BIG_GLYPHS * 4);
-    for (i = 0; i < HUD_BIG_GLYPHS; i++)
-    {
-        u16 g = 0, y;
-        u32 white[HUD_GLYPH_TILES][16];
-
-        while ((g < HUD_FONT_GLYPHS) && (hudFontChars[g] != bigChars[i])) g++;
-
-        for (tx = 0; tx < HUD_GLYPH_TILES; tx++)
-            for (y = 0; y < 16; y++)
-            {
-                u32 m = 0;
-
-                if (g < HUD_FONT_GLYPHS)
-                {
-                    const u32 v = hudFont.tiles[((((y >> 3) * HUD_SHEET_COLS) + (g * HUD_GLYPH_TILES) + tx) * 8)
-                                                + (y & 7)];
-                    // nibble == 8: bit 3 sí y los otros no
-                    m = ((v >> 3) & ~(v >> 2) & ~(v >> 1) & ~v) & 0x11111111;
-                }
-                else
-                {
-                    // C o R: los 8 bits de esta mitad, un nibble por píxel
-                    const u16 row = ((bigChars[i] == 'C') ? bigGlyphC : bigGlyphR)[y];
-                    const u16 half = (row >> (tx ? 0 : 8)) & 0xFF;
-                    u16 x;
-
-                    for (x = 0; x < 8; x++)
-                        if (half & (0x80 >> x)) m |= 1UL << (28 - (x * 4));
-                }
-
-                white[tx][y] = (m << 4) - m;
-            }
-
-        for (ty = 0; ty < HUD_GLYPH_TILES; ty++)
-            for (tx = 0; tx < HUD_GLYPH_TILES; tx++)
-            {
-                u32 t[8];
-                u16 w;
-
-                for (w = 0; w < 8; w++)
-                {
-                    const u16 yy = (ty * 8) + w;
-                    const u32 sh = (yy >= 2) ? (white[tx][yy - 2] & ~white[tx][yy]) : 0;
-
-                    t[w] = (white[tx][yy] & 0x88888888UL) | (sh & 0x11111111UL);
-                }
-                VDP_loadTileData(t, bigBase + (i * 4) + (ty * 2) + tx, 1, CPU);
-            }
-    }
+    for (i = 0; i < HUD_BIG_GLYPHS; i++) loadBig(bigChars[i], bigBase + (i * 4));
 
     for (i = 0; i < HUD_BIG_GLYPHS; i++)
         bigAttr[(u8)bigChars[i]] = TILE_ATTR_FULL(PAL2, TRUE, FALSE, FALSE, bigBase + (i * 4));
@@ -810,9 +793,14 @@ static void drawAlert(bool on)
     VDP_setTileMapDataRow(BG_A, buf, HUD_ROW_ALERT, HUD_ALERT_COL, 4, DMA_QUEUE_COPY);
 }
 
+// En el game over, arriba: abajo está el doctor (src/menu.c) y la fila se
+// escribe entera.
+#define HUD_ROW_ACH_MENU 6
+static bool achInMenu;
+
 static u16 achRow(void)
 {
-    return coinsRow() - 2;
+    return achInMenu ? HUD_ROW_ACH_MENU : (coinsRow() - 2);
 }
 
 // La fila del aviso, entera de una vez por la cola: los agujeros que pasen
@@ -958,6 +946,7 @@ void HUD_repaint(void)
 
 void HUD_newGame(void)
 {
+    achInMenu = FALSE;
     // La partida anterior acabó con los mensajes fuera (HUD_clear al entrar
     // en el menú). El grupo sigue desde donde lo dejó runOut.
     arenaWant = TRUE;
@@ -991,6 +980,7 @@ void HUD_clear(void)
     // sólo se borra lo pintado, y HUD_menuTick lo vuelve a poner.
     if (achOn != ACH_NONE) drawAchieve(ACH_NONE);
     achOn = ACH_NONE;
+    achInMenu = TRUE;
 }
 
 void HUD_menuTick(void)

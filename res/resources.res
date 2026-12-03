@@ -35,8 +35,6 @@ SPRITE muerteSprite "sprite/muerte.png" 8 8 NONE
 SPRITE beamSprite   "sprite/beam.png"   2 2 FAST
 # oPuntoMorte: los digitos que vuelan al HUD
 SPRITE digitSprite  "sprite/digits.png" 1 1 FAST
-# oPlayer/Draw_0: los puntos de la linea azul a las replicas
-SPRITE dotSprite    "sprite/dot.png"    1 1 FAST
 # La estela de la nave (TrailRenderer de P/player.prefab), bloque 12:
 # python3 tools/ml_trail.py. Fila 0, punto de 2x2; fila 1, de 1x1
 SPRITE trailSprite  "sprite/trail.png"  1 1 FAST
@@ -84,6 +82,11 @@ TILESET weaponMlTiles "sprite/weapons_ml.png" NONE NONE ROW
 TILESET hudFont    "sprite/hudfont.png" NONE NONE ROW
 # Logo ARENA del menú, desde el arte de MonsterLite: python3 tools/ml_arena_logo.py
 TILESET logoTiles   "sprite/logo.png" NONE NONE ROW
+# El doctor del game over (petición del usuario del 2026-12-03), desde
+# res/sprite/doctor.jpeg: python3 tools/ml_doctor.py (que escribe también
+# res/doctor_art.h). 5 cuadros de DOC_USED tiles; sin
+# deduplicar (NONE)
+TILESET doctorTiles "sprite/doctor.png" NONE NONE ROW
 # El logo de Screen Implosion, desde el arte de MonsterLite: python3 tools/ml_logo.py
 IMAGE silogoImage "sprite/silogo.png" NONE ALL
 TILESET barTile     "sprite/bar.png" NONE NONE ROW
