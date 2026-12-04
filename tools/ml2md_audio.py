@@ -98,6 +98,10 @@ SOUNDS = [
 #   bomba  (S/playerMovement.cs:199-210): playBoomClip (Boom.wav,
 #          boomSpeechSnd), bombaAmarillaXPLSnd y explosionWomanSnd
 #   rayos  (S/playerMovement.cs:212-220): bombaAmarillaXPLSnd y raysWomanSnd
+# La bomba, más alta (petición del usuario del 2026-12-04): a fondo de escala
+# y saturada en curva, por encima de los -6 dBFS de todo lo demás.
+LOUD = {"mlBombMix": (32512, 2.0)}      # (pico en 16 bits, drive)
+
 MIXES = [
     ("mlBombMix", ["Boom.wav", "bombaamarilla.wav", "xplosions.wav"], "bomba"),
     ("mlRaysMix", ["bombaamarilla.wav", "rays.wav"], "rayos"),
@@ -143,18 +147,22 @@ def dc_filter(v):
     return out
 
 
-def finish(v):
-    """Recorta la cola, normaliza el pico a PEAK, funde la entrada y la
-    salida y pasa a u8 redondeando. Devuelve (u8, ganancia)."""
+def finish(v, peak=PEAK, drive=0.0):
+    """Recorta la cola, normaliza el pico a 'peak', funde la entrada y la
+    salida y pasa a u8 redondeando. Con 'drive' > 0, además, satura en curva
+    (tanh): sube el volumen percibido por encima de lo que da el pico solo.
+    Devuelve (u8, ganancia)."""
     end = len(v)
     while end > 1 and abs(v[end - 1]) < TRIM:
         end -= 1
     v = v[:end]
     n = len(v)
-    k = PEAK / max(1.0, max(abs(x) for x in v))
+    k = peak / max(1.0, max(abs(x) for x in v))
     out = bytearray(n)
     for i, x in enumerate(v):
         x = x * k
+        if drive > 0:
+            x = peak * math.tanh(drive * x / peak) / math.tanh(drive)
         if i < FADE_IN:
             x = x * i / FADE_IN
         if i >= n - FADE_OUT:
@@ -214,7 +222,7 @@ def main():
                 for i, x in enumerate(v):
                     acc[i] += x
             peak = max(abs(x) for x in acc)
-            pcm, k = finish(acc)
+            pcm, k = finish(acc, *LOUD.get(res, (PEAK, 0.0)))
             write_wav(os.path.join(OUT, res + ".wav"), pcm, RATE)
             total += len(pcm)
             print(f"  {res + '.wav':18s} {len(pcm) / 1024:6.1f} KB  "

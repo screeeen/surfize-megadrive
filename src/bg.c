@@ -56,7 +56,7 @@ static u8   bgStep;             // 0 quieto; 1 negro en curso; 2 nueva paleta
 static s16  coverTop = -1;      // filas que tapa la banda del menú: no se tocan
 static s16  coverBottom = -1;
 
-static void drawRow(u16 r)
+void Bg_rowTiles(u16 r, u16 *row)
 {
     // El plano mide más que la pantalla (64x32 celdas contra 40x30), y la
     // sacudida grande lo desplaza hasta 80 px (10 columnas) y 60 (8 filas):
@@ -69,7 +69,6 @@ static void drawRow(u16 r)
     // la 1 (por debajo, los primeros 16 px salen bien; por encima, la vuelta
     // del plano trae esas dos filas antes que las de abajo del campo).
     const u16 *src = &bgDefs[bgCur].map[((r < BG_ROWS) ? r : (r - BG_ROWS)) * BG_COLS];
-    u16 row[64];
     u16 c;
 
     for (c = 0; c < planeWidth; c++)
@@ -83,7 +82,13 @@ static void drawRow(u16 r)
         // que sólo falta la línea de paleta y la base del tileset.
         row[c] = BG_HIDE ? 0 : ((BG_PAL << 13) | (m & 0x1800) | (bgBase + (m & 0x07FF)));
     }
+}
 
+static void drawRow(u16 r)
+{
+    u16 row[64];
+
+    Bg_rowTiles(r, row);
     VDP_setTileMapDataRow(BG_B, row, r, 0, planeWidth, CPU);
 }
 

@@ -29,6 +29,10 @@ void Menu_init(void);
 // Sube los tiles del menú (a la VRAM sobrante, ver VTile_allocSpare).
 void Menu_loadTiles(void);
 
+// La VRAM de los iconos de arma (80 tiles seguidos): libre durante la partida
+// (el disco de la bomba, src/effect.c). El game over y la tienda la recargan.
+u16  Menu_spareTiles(void);
+
 // Dibuja y actualiza el splash o el interludio. Devuelve TRUE cuando hay que
 // empezar partida (botón con crédito disponible).
 bool Menu_update(u16 pad, bool firstTime);

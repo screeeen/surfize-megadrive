@@ -53,6 +53,10 @@ int main(bool hardReset)
     if (!hardReset) SYS_hardReset();
 
     videoInit();
+    // La fuente de texto es sFont2 a 8x8, en los tiles de la de SGDK: todo lo
+    // que escribe con VDP_drawText, y la sombra y las siluetas que sacan de
+    // ahí src/hole.c y src/hud.c, la usan.
+    VDP_loadTileSet(&gameFont, TILE_FONT_INDEX, CPU);
 
     // El motor de sprites de SGDK no se usa: los tiles se precargan en VRAM
     // (inc/vramspr.h) y la tabla de sprites del VDP la monta inc/spr.h, que no

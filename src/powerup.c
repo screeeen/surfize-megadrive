@@ -9,8 +9,8 @@
 #include "weapon.h"
 #include "game.h"
 
-// 24 paquetes (el tope de generaPaquete() del GML; los de MonsterLite
-// caducan a los 167 f y no llegan) y hueco para la bomba y los rayos de
+// 24 paquetes (el tope de generaPaquete() del GML; caducan a los
+// ML_PACK_LIFE_F) y hueco para la bomba y los rayos de
 // MonsterLite (bloque 7), que no caducan.
 #define MAX_POW_TOTAL (MAX_PACKAGES + ML_GROUND_POW_MAX)
 
@@ -26,10 +26,10 @@ static const s16 boxHalf[4] = { ML_ITEM_HALF, ML_BOMB_HALF, ML_ITEM_HALF, ML_RAY
 // Coll_circleBox descartaría igual; lo que pasa se sigue preguntando entero.
 // Mismo resultado y mismo orden de recorrido (comprobado de forma exhaustiva
 // para cada media caja con dx en +-200 y dy en +-64: 0 diferencias).
-#define COLLECT_HALF    ML_ITEM_HALF
+#define COLLECT_HALF    ((ML_BOMB_HALF > ML_ITEM_HALF) ? ML_BOMB_HALF : ML_ITEM_HALF)
 #define COLLECT_LO      (COLLECT_HALF + COLL_CIRCLE_WINDOW(ML_PLAYER_REACH))
 #define COLLECT_SPAN    ((2 * COLLECT_HALF) + (2 * COLL_CIRCLE_WINDOW(ML_PLAYER_REACH)) - 1)
-_Static_assert((ML_BOMB_HALF <= COLLECT_HALF) && (ML_RAYS_HALF <= COLLECT_HALF),
+_Static_assert(ML_RAYS_HALF <= COLLECT_HALF,
                "COLLECT_HALF tiene que ser la mayor de boxHalf");
 
 static FORCE_INLINE bool collectNearX(s16 cx, s16 x)
@@ -313,7 +313,7 @@ static void spawn(u8 type, fix16 x, fix16 y)
         pows[i].weapon = (u8)g_weaponIndex;
         // El paquete de MonsterLite caduca; la bomba y los rayos, no. Nada
         // de MonsterLite mira los agujeros.
-        pows[i].life = (type == POW_PACK) ? ML_ITEM_LIFE_F : 0;
+        pows[i].life = (type == POW_PACK) ? ML_PACK_LIFE_F : 0;
 
         pows[i].alive = TRUE;
         pows[i].frame = 0;
@@ -441,6 +441,7 @@ bool Pow_collect(s16 cx, s16 cy, u8 weaponIndex, PowerPickup *out)
         {
             // triggerAnim(): sube y se acaba (ver tickItems).
             p->lifted = 1;
+            if (p->life > ML_ITEM_LIFE_F) p->life = ML_ITEM_LIFE_F;
         }
         else
         {

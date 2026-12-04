@@ -98,6 +98,16 @@ void Hole_hideTextRow(s16 row);
 // cola en el mismo frame (el HUD al deslizarse).
 void Hole_hideTextRowQueued(s16 row);
 
+// El texto: las cifras en blanco y todo lo demás (palabras y signos) en un
+// gris claro, al 85 % del blanco, para distinguirlos (petición del usuario del
+// 2026-12-04). En la fuente del sistema las cifras usan el índice 15 de PAL0 y
+// el resto el TEXT_WORD_IDX (lo pone el HUD); compuesto sobre los agujeros y
+// en los glifos grandes, el TEXT_WORD_IDX2 de PAL2 (el blanco roto de
+// HOLE_PAL).
+#define TEXT_WORD_COL   0x0CCC
+#define TEXT_WORD_IDX   14
+#define TEXT_WORD_IDX2  9
+
 // La sombra de la fuente del sistema va pintada en sus tiles con este índice
 // de PAL0 (negro, lo pone el HUD). Ver src/hole.c, "Sombra".
 #define TEXT_SHADOW_IDX 12

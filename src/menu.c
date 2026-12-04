@@ -41,6 +41,10 @@
 // 14x14 tiles en las columnas 26-39, pegado al borde de abajo de lo que se ve
 #define DOC_ROW         (((IS_PAL_SYSTEM ? 240 : 224) / 8) - DOC_SIDE)
 #define DOC_HOLD        (IS_PAL_SYSTEM ? 150 : 180) // frames por cuadro: 3 segundos
+// Sólo se alternan los cuadros con la luz de frente, los tres primeros del
+// JPEG (petición del usuario del 2026-12-04); el 4º está a oscuras y el 5º
+// tiene la luz de lado.
+#define DOC_FRONT       3
 
 // PRUEBA PROVISIONAL (petición del usuario del 2026-12-03): 0 quita la banda
 // gris del game over; la tienda y los logros conservan la suya.
@@ -201,6 +205,9 @@ static u16 weaponTileBase;
 static u16 weaponMlBase;
 static u16 logoTileBase;
 static u16 barTile_;
+
+// 80 tiles seguidos que en partida no se ven (los iconos de arma).
+u16 Menu_spareTiles(void) { return weaponTileBase; }
 
 // Los tres tilesets del menú van a la VRAM que SGDK no reparte (ver
 // VTile_allocSpare): así no pisan el fondo y se suben una sola vez.
@@ -868,13 +875,41 @@ static void drawDoctor(void)
 
     if ((t % DOC_HOLD) == (DOC_HOLD - 1))
     {
-        // xorshift de 16 bits; uno de los OTROS cuadros, para que cambie siempre.
+        // xorshift de 16 bits; uno de los OTROS cuadros de frente, para que
+        // cambie siempre.
         docRnd ^= docRnd << 7;
         docRnd ^= docRnd >> 9;
         docRnd ^= docRnd << 8;
-        frame = (docShown + 1 + (docRnd % (DOC_FRAMES - 1))) % DOC_FRAMES;
+        frame = (docShown + 1 + (docRnd % (DOC_FRONT - 1))) % DOC_FRONT;
         docShown = frame;
         docUpload(doctorTiles.tiles + (frame * DOC_USED * 8), 0, DOC_USED, DMA_QUEUE);
+    }
+}
+
+// Con récord, la línea BEST parpadea despacio (petición del usuario del
+// 2026-12-04).
+#define GO_BLINK    32
+
+static void blinkBest(void)
+{
+    const u16 t = docT % (2 * GO_BLINK);
+    u16 line[64];
+    char buf[12];
+    u16 r;
+
+    if (t == GO_BLINK)
+    {
+        for (r = GO_ROW_BEST; r < (GO_ROW_BEST + 2); r++)
+        {
+            Hole_rowTiles(r, line, planeWidth);
+            VDP_setTileMapDataRow(BG_A, line, r, 0, COLS, DMA_QUEUE_COPY);
+        }
+    }
+    else if (t == 0)
+    {
+        HUD_drawBig("BEST", GO_COL, GO_ROW_BEST);
+        fmtU32(buf, g_lastScore);
+        HUD_drawBig(buf, GO_COL_NUM, GO_ROW_BEST);
     }
 }
 
@@ -914,7 +949,11 @@ static void drawGameOver(void)
     }
 
     drawDoctor();
-    if (g_score > g_bestAtStart) drawRecord();
+    if (g_score > g_bestAtStart)
+    {
+        drawRecord();
+        blinkBest();
+    }
 
     // PLAY sólo aparece cuando SCORE ha terminado; GEAR, siempre.
     {

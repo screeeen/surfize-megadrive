@@ -145,6 +145,19 @@ static u16 graceFrames;
 // bala; cada frame congelado paga 20 (ver ML_KILL_FREEZE_MS en inc/arena.h).
 static u16 hitstopMs;
 
+// La bomba (petición del usuario del 2026-12-04): al tocar el power-up el
+// juego se para BOMB_FREEZE_F frames; al acabar el parón suena la bomba y
+// crece el círculo que se va haciendo transparente (src/effect.c), todavía
+// parado, y entonces estalla todo. bombSeq: 0 = no hay bomba; 1 ..
+// BOMB_FREEZE_F, en el parón; más, ya ha sonado.
+#if !PORT_NO_HITSTOP
+#define BOMB_FREEZE_F   6               // el parón (usuario, 2026-12-04)
+#else
+#define BOMB_FREEZE_F   0
+#endif
+static u16   bombSeq;
+static fix16 bombX, bombY;
+
 // La muerte de MonsterLite (bloque 12): frames desde que murió la nave. Los
 // ML_DEATH_SLOW_F primeros son la cámara lenta; después, la sacudida grande y
 // el game over.
@@ -529,6 +542,8 @@ void Game_init(void)
     // PAL1 la carga main() y la comparten todos los sprites.
     // 32 direcciones en ROM, subidas por DMA al girar (inc/vramspr.h).
     playerSprite = VStream_add(&playerStream, &playerShip, PAL1);
+    // Con prioridad: la nave pasa por encima del HUD (plano A, con prioridad).
+    playerSprite->attr |= TILE_ATTR_PRIORITY_MASK;
 
     HUD_initGraphics();
 
@@ -654,6 +669,7 @@ void Game_start(void)
     Proj_clearKeepTris();
     MLPow_clear();
     hitstopMs = 0;
+    bombSeq = 0;
     Trail_clear();
     Effect_clearAll();
     Debris_clearAll();
@@ -764,6 +780,7 @@ void Game_killPlayer(void)
     // Los rayos en curso se pierden con la nave (ver docs/PORT_AUDIT_GML.md,
     // bloque 7).
     MLPow_clear();
+    Beam_burstStop();
 
     // gameControl.finishGame() -> wait() (S/gameControl.cs:690-725): la nave
     // y su explosión en rojo y Time.timeScale = 0,2 durante dos esperas de
@@ -1035,10 +1052,69 @@ static void stoppedUpdate(void)
     HUD_update();
 }
 
+// playerMovement.OnTriggerEnter, "bomba" (S/playerMovement.cs:199-210):
+// Sleep(100), playBoomClip, la salpicadura, clearEnemies() (cada enemigo
+// explota con bombaXPL y suma level), shake(1), bombaAmarilla y la voz
+// "EXPLOSIONS". La pausa, y el círculo que el usuario ha puesto en ella, van
+// antes de todo lo demás.
+static void bombExplode(void)
+{
+    u16 n;
+
+    Effect_spawnQuiet(bombX, bombY);
+    // Bloque 10: usar una bomba, y 10 bajas con la misma.
+    Achieve_unlock(ACH_USE_BOMB);
+    n = MLPow_clearEnemies();
+    if (n >= ACH_BOMB_KILLS) Achieve_unlock(ACH_BOMB_10);
+    addKills(n);
+
+    // shake(1) de MonsterLite (±80/±60 px un frame) y, por debajo, la del
+    // oExplosionCruz del GML con su blancazo (la paleta a medio camino del
+    // blanco 50 frames): la sacudida del bloque 8 y el blancazo de fffe0af,
+    // que el usuario quiere de vuelta (2026-11-22).
+    Shake_big(ML_SHAKE_BOMB_F);
+    Shake_bomb();
+    Effect_bombFlash();
+}
+
+static void bombSeqUpdate(void)
+{
+    if (bombSeq <= BOMB_FREEZE_F)
+    {
+        bombSeq++;
+        return;
+    }
+
+    if (bombSeq == (BOMB_FREEZE_F + 1))
+    {
+        // playBoomClip, bombaAmarilla y "EXPLOSIONS", que MonsterLite toca en
+        // el mismo frame: una sola muestra ya mezclada
+        // (tools/ml2md_audio.py), un solo canal. Suena nada más acabar el
+        // parón, con el círculo (usuario, 2026-12-04).
+        bombSeq++;
+        Audio_sfx(SFX_ML_BOMB_MIX);
+    }
+
+    if (Effect_bombDiscTick()) return;
+
+    bombSeq = 0;
+    bombExplode();
+}
+
 static void playUpdate(u16 pad)
 {
     s16 px, py;
     s16 targetX = 0, targetY = 0;
+
+    // La descarga de rayos del power-up corre también con el juego parado.
+    Beam_burstTick();
+
+    // La bomba en curso: no corre nada más.
+    if (bombSeq)
+    {
+        bombSeqUpdate();
+        return;
+    }
 
     // Thread.Sleep: no corre nada, ni el Update. Cada frame paga 20 ms.
     if (hitstopMs >= ML_FRAME_MS)
@@ -1186,38 +1262,12 @@ static void playUpdate(u16 pad)
                     break;
 
                 case POW_BOOM:
-                    // playerMovement.OnTriggerEnter, "bomba"
-                    // (S/playerMovement.cs:199-210): Sleep(100),
-                    // playBoomClip, la salpicadura, clearEnemies() (cada
-                    // enemigo explota con bombaXPL y suma level), shake(1),
-                    // bombaAmarilla y la voz "EXPLOSIONS". La pausa va aquí
-                    // después del estallido en vez de antes: se congela con
-                    // las explosiones ya puestas.
-#if !PORT_NO_HITSTOP
-                    hitstopMs += ML_POW_FREEZE_MS;
-#endif
-                    Effect_spawnQuiet(got.x, got.y);
-                    // Bloque 10: usar una bomba, y 10 bajas con la misma.
-                    Achieve_unlock(ACH_USE_BOMB);
-                    {
-                        const u16 n = MLPow_clearEnemies();
-
-                        if (n >= ACH_BOMB_KILLS) Achieve_unlock(ACH_BOMB_10);
-                        addKills(n);
-                    }
-                    // shake(1) de MonsterLite (±80/±60 px un frame) y, por
-                    // debajo, la del oExplosionCruz del GML con su blancazo
-                    // (la paleta a medio camino del blanco 50 frames): la
-                    // sacudida del bloque 8 y el blancazo de fffe0af, que el
-                    // usuario quiere de vuelta (2026-11-22). Las dos sacudidas arrancan al acabar el
-                    // hitstop (en él no corre nada); el blancazo se ve ya.
-                    Shake_big(ML_SHAKE_BOMB_F);
-                    Shake_bomb();
-                    Effect_bombFlash();
-                    // playBoomClip, bombaAmarilla y "EXPLOSIONS", que
-                    // MonsterLite toca en el mismo frame: una sola muestra
-                    // ya mezclada (tools/ml2md_audio.py), un solo canal.
-                    Audio_sfx(SFX_ML_BOMB_MIX);
+                    // La bomba estalla después (bombSeqUpdate): ahora sólo se
+                    // para el juego.
+                    bombSeq = 1;
+                    bombX = got.x;
+                    bombY = got.y;
+                    Effect_bombDisc(got.x, got.y);
                     break;
 
                 case POW_RAYS:
@@ -1234,6 +1284,10 @@ static void playUpdate(u16 pad)
                     // crearlos, así que la pantalla congelada es la de antes
                     // (ver Beam_raysDefer).
                     Beam_raysDefer();
+                    // El blancazo y los rayos que salen del power-up hacia
+                    // ninguna parte (petición del usuario del 2026-12-04).
+                    Effect_bombFlash();
+                    Beam_burstStart(got.x, got.y);
                     // Bloque 10: usar unos rayos.
                     Achieve_unlock(ACH_USE_RAYS);
                     Shake_small(ML_SHAKE_RAYS_F);
@@ -1288,7 +1342,9 @@ static void playUpdate(u16 pad)
     // snake y snakeBody de playerMovement.OnTriggerEnter). La nave es la
     // esfera de 3,6 px de MonsterLite contra las de los enemigos (8,4 px la
     // araña, 9,6 px la cabeza y los eslabones, bloque 8).
-    if (Enemy_collides(px, py) || Snake_collides(px, py))
+    // Con la bomba ya tocada la nave está a salvo: los enemigos mueren con
+    // ella aunque estalle unos frames después.
+    if (!bombSeq && (Enemy_collides(px, py) || Snake_collides(px, py)))
     {
 #if !PORT_STRESS || defined(PORT_STRESS_MORTAL)
         Game_killPlayer();

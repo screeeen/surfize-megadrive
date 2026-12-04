@@ -60,4 +60,11 @@ void Effect_bombCancel(void);
 void Effect_initHoloRing(void);
 void Effect_holoRing(fix16 x, fix16 y);
 
+// El círculo blanco que crece desde el power-up de la bomba y se va haciendo
+// transparente, con el juego parado: Effect_bombDisc lo prepara y cada Tick lo
+// avanza un frame. Cuando Tick da FALSE ya lo ha quitado, y en ese frame toca
+// Effect_bombFlash.
+void Effect_bombDisc(fix16 x, fix16 y);
+bool Effect_bombDiscTick(void);
+
 #endif

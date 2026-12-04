@@ -1,4 +1,8 @@
 #include "effect.h"
+#include "beam.h"
+#include "bg.h"
+#include "menu.h"
+#include "bombdisc_tab.h"
 #include "spr.h"
 #include "vramspr.h"
 #include "fastmath.h"
@@ -127,12 +131,16 @@ static const u16 roomBgColor     = ROOM_BG_COLOR;
 static u16  bombSaved[64];
 static u16  bombPal[64];
 static u16  bombTimer;
+static bool discSaved;                      // ver Effect_bombDisc
 
 void Effect_bombFlash(void)
 {
     u16 i;
 
-    if (bombTimer == 0) PAL_getColors(0, bombSaved, 64);
+    // Detrás del disco la CRAM aún no está repuesta (va por la cola): la
+    // paleta buena es la que guardó Effect_bombDisc.
+    if ((bombTimer == 0) && !discSaved) PAL_getColors(0, bombSaved, 64);
+    discSaved = FALSE;
 
     for (i = 0; i < 64; i++)
     {
@@ -150,10 +158,198 @@ void Effect_bombFlash(void)
     bombTimer = BOMB_LIFE;
 }
 
+// ---------------------------------------------------------------------------
+// El círculo blanco de la bomba (petición del usuario del 2026-12-04;
+// invención)
+//
+// Un disco que crece desde el power-up, con el juego parado, y que se va
+// haciendo transparente hasta que estalla la bomba (src/game.c, bombSeq). El
+// VDP no mezcla colores: dentro del disco las celdas del plano B siguen siendo
+// las del fondo, pero con la línea PAL0, donde los índices que usa el fondo
+// (1-4 y 6-9, que en partida no usa nadie de PAL0) llevan esos mismos colores
+// a medio camino del blanco, y el camino se acorta cada frame. El centro va a
+// la esquina de celda más cercana (4 px como mucho), así los cuatro
+// cuadrantes son el mismo con volteos: res/bombdisc_tab.h
+// (tools/ml_bombdisc.py) trae por cada radio los tiles del borde y qué celdas
+// van llenas. Los del borde no pueden dejar ver el fondo: son lisos, de un
+// verde del fondo aclarado igual (DISC_IDX_RIM) sobre el color de detrás, que
+// mientras tanto es ese verde. Van a la VRAM de los iconos de arma del menú,
+// que en partida no se ven (el game over y la tienda la vuelven a llenar): 0
+// tiles más. Los agujeros, el HUD y los sprites quedan encima.
+// ---------------------------------------------------------------------------
+#define DISC_FRAMES     3                   // lo que tarda en crecer
+#define DISC_ALPHA0     16                  // blanco al nacer, de 16
+#define DISC_ALPHA1     3                   // y al acabar
+#define DISC_GROUND     0x0262              // el verde de detrás y del borde
+#define DISC_IDX_RIM    10                  // en PAL0 (ver ml_bombdisc.py)
+#define DISC_BG_IDX     0x03DE              // los índices del fondo: 1-4, 6-9
+#define DISC_COLS       40
+#define DISC_LINES      32                  // filas del plano
+
+static u16  discBg[DISC_LINES * 64];        // el plano B tal cual
+static u16  discMap[DISC_LINES * 64];       // y con el disco
+static u16  discPal0[16];
+static s16  discCol, discRowC;              // el centro, en celdas
+static u16  discAge;
+static u16  discDrawn;                      // el radio pintado
+static bool discOn;                         // el disco está puesto o por poner
+
+static void discSend(u16 first, u16 last)
+{
+    DMA_queueDma(DMA_VRAM, &discMap[first * 64], VDP_getPlaneAddress(BG_B, 0, first),
+                 (last - first + 1) * 64, 2);
+}
+
+// Las celdas de la columna i a cada lado del centro, en la fila 'row': las
+// llenas (edge == 0) son las del fondo pasadas a PAL0.
+static void discPair(s16 row, s16 i, u16 edge, u16 mirrorFlip)
+{
+    const u16 first = row * 64;
+    const s16 side[2] = { discCol + i, discCol - 1 - i };
+    u16 k;
+
+    for (k = 0; k < 2; k++)
+    {
+        const s16 c = side[k];
+
+        if ((c < 0) || (c >= DISC_COLS)) continue;
+        if (edge) discMap[first + c] = k ? (edge ^ mirrorFlip) : edge;
+        else      discMap[first + c] = discBg[first + c] & ~TILE_ATTR_PALETTE_MASK;
+    }
+}
+
+static void discDraw(u16 step)
+{
+    const u16 base = Menu_spareTiles();
+    const u16 solid = TILE_ATTR_FULL(PAL0, FALSE, FALSE, FALSE, base);
+    s16 top = DISC_LINES, bottom = -1;
+    u16 j;
+
+    DMA_queueDma(DMA_VRAM, (void*)&discTiles[discStep[step][0] * 8], base * 32,
+                 discStep[step][1] * 16, 2);
+
+    for (j = 0; j < DISC_ROWS; j++)
+    {
+        const u8 *d = &discData[discRow[step][j]];
+        const u16 full = d[0], n = d[1];
+        u16 half;
+
+        if (!(full + n)) break;
+
+        for (half = 0; half < 2; half++)    // 0: de la mitad para abajo
+        {
+            const s16 row = half ? (discRowC - 1 - j) : (discRowC + j);
+            const u16 vflip = half ? TILE_ATTR_VFLIP_MASK : 0;
+            u16 i;
+
+            if ((row < 0) || (row >= DISC_ROWS)) continue;
+            if (row < top) top = row;
+            if (row > bottom) bottom = row;
+
+            for (i = 0; i < full; i++) discPair(row, i, 0, 0);
+            for (i = 0; i < n; i++)
+                discPair(row, full + i, (solid + d[2 + i]) | vflip, TILE_ATTR_HFLIP_MASK);
+        }
+    }
+
+    if (bottom >= 0) discSend(top, bottom);
+}
+
+// El color c con 'alpha' dieciseisavos de blanco encima.
+static u16 discWhiten(u16 c, u16 alpha)
+{
+    u16 r = (c >> 1) & 7, g = (c >> 5) & 7, b = (c >> 9) & 7;
+
+    r += (((7 - r) * alpha) + 8) >> 4;
+    g += (((7 - g) * alpha) + 8) >> 4;
+    b += (((7 - b) * alpha) + 8) >> 4;
+
+    return (b << 9) | (g << 5) | (r << 1);
+}
+
+static void discPalette(u16 alpha)
+{
+    const u16 *bg = &bombSaved[PAL3 * 16];
+    u16 i;
+
+    for (i = 0; i < 16; i++) discPal0[i] = bombSaved[i];
+    for (i = 1; i < 10; i++)
+        if (DISC_BG_IDX & (1 << i)) discPal0[i] = discWhiten(bg[i], alpha);
+    discPal0[0] = DISC_GROUND;
+    discPal0[DISC_IDX_RIM] = discWhiten(DISC_GROUND, alpha);
+
+    PAL_setColors(PAL0 * 16, discPal0, 16, DMA_QUEUE);
+}
+
+// Quita el disco: el plano B y PAL0 vuelven a ser los de antes.
+static void discEnd(void)
+{
+    if (!discOn) return;
+
+    discOn = FALSE;
+    memcpy(discMap, discBg, sizeof(discMap));
+    discSend(0, DISC_LINES - 1);
+    PAL_setColors(PAL0 * 16, bombSaved, 16, DMA_QUEUE);
+}
+
+void Effect_bombDisc(fix16 x, fix16 y)
+{
+    u16 r;
+
+    discEnd();
+
+    // La paleta de verdad, para el disco y para el blancazo que viene detrás.
+    // Si quedaba otro blancazo, se corta aquí y la buena ya está guardada.
+    if (bombTimer)
+    {
+        bombTimer = 0;
+        PAL_setColors(0, bombSaved, 64, DMA_QUEUE);
+    }
+    else PAL_getColors(0, bombSaved, 64);
+    discSaved = TRUE;
+
+    for (r = 0; r < DISC_LINES; r++) Bg_rowTiles(r, &discBg[r * 64]);
+    memcpy(discMap, discBg, sizeof(discMap));
+
+    discCol = (F2I(x) + 4) >> 3;
+    discRowC = (F2I(y) + 4) >> 3;
+    discAge = 0;
+    discDrawn = DISC_STEPS;
+    discOn = TRUE;
+}
+
+bool Effect_bombDiscTick(void)
+{
+    u16 step;
+
+    if (!discOn) return FALSE;
+
+    if (discAge >= DISC_FRAMES)
+    {
+        discEnd();
+        return FALSE;
+    }
+
+    // El último frame, con el radio mayor.
+    step = (((discAge + 1) * DISC_STEPS) / DISC_FRAMES) - 1;
+    discPalette(DISC_ALPHA0 - ((discAge * (DISC_ALPHA0 - DISC_ALPHA1)) / (DISC_FRAMES - 1)));
+    if (step != discDrawn)
+    {
+        discDraw(step);
+        discDrawn = step;
+    }
+    discAge++;
+
+    return TRUE;
+}
+
 // Devuelve la paleta de antes. Lo llaman el final del blancazo y la muerte
 // del jugador, que pone su propio blanco en el color de fondo.
 void Effect_bombCancel(void)
 {
+    discEnd();
+    discSaved = FALSE;
+
     if (bombTimer == 0) return;
 
     bombTimer = 0;

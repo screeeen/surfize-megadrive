@@ -44,6 +44,7 @@ extern const SpriteDefinition beamSprite;
 extern const SpriteDefinition digitSprite;
 extern const SpriteDefinition trailSprite;
 extern const TileSet lineSegTiles;
+extern const TileSet laserSegTiles;
 extern const SpriteDefinition holoRingSprite;
 extern const SpriteDefinition coinSprite;
 extern const TileSet bgRuinsTiles;
@@ -57,5 +58,6 @@ extern const TileSet logoTiles;
 extern const TileSet doctorTiles;
 extern const Image silogoImage;
 extern const TileSet barTile;
+extern const TileSet gameFont;
 
 #endif // _RES_RESOURCES_H_

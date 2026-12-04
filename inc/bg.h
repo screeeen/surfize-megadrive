@@ -45,6 +45,9 @@
 // Reparte la región de tiles y sube el primer fondo. Una sola vez al arrancar.
 void Bg_init(void);
 
+// Los tiles de la fila r del plano B (64 columnas), como los pinta Bg_draw.
+void Bg_rowTiles(u16 r, u16 *row);
+
 // Pinta el plano B entero (menos las filas tapadas, ver Bg_setCover).
 void Bg_draw(void);
 

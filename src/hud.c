@@ -43,16 +43,14 @@ static u16 bigAttr[256];
 
 
 
-// Las cifras en amarillo (BEST y COINS: "<color=yellow>" en S/HUD.cs:329,
-// 374) y la admiración en rojo de "!!!" ("<color=red>", 505). La fuente del
-// sistema sólo pinta el índice 15 de PAL0, que es el blanco; las copias van
-// con los índices 14 y 13 de PAL0, que no usa nadie más. (El 5 de PAL0 es
-// la plata de los rayos, src/beam.c.)
-#define HUD_IDX_YELLOW  14
+// La admiración en rojo de "!!!" ("<color=red>", S/HUD.cs:505). La fuente del
+// sistema pinta las cifras en blanco y lo demás en gris (TEXT_WORD_COL,
+// inc/hole.h); la copia roja va con el índice 13 de PAL0, que no usa nadie
+// más. (El 5 de PAL0 es la plata de los rayos, src/beam.c.) En MonsterLite,
+// BEST y COINS llevan la cifra en amarillo (S/HUD.cs:329, 374); aquí no
+// (petición del usuario del 2026-12-04).
 #define HUD_IDX_RED     13
-#define HUD_COL_YELLOW  0x00EE      // Color.yellow (1, 0.92, 0.016)
 #define HUD_COL_RED     0x000E      // Color.red
-static u16 yellowBase;              // '0'..'9'
 static u16 redBang;                 // '!'
 
 // El icono del arma, a 16x16 (ver buildIcon), y de qué arma es el que hay
@@ -107,6 +105,20 @@ static u16 iconWeapon = 0xFFFF;
 //   HOLD       y = H - H/2.9 = 157 px (el de antes, bloque 2) -> fila 20
 #define HUD_ROW_ARENA    5
 #define HUD_ROW_LVMSG    9
+// "NEW" delante de "LEVEL n", con la animación de NEW RECORD! (petición del
+// usuario del 2026-12-04): sus letras salen de una en una y luego pasa una
+// ola, una letra cada HUD_NEW_STEP frames levantada una fila. Como en NEW
+// RECORD!, un pase y otro cada 10 s si el mensaje sigue puesto (pausa entre
+// niveles).
+#define HUD_ROW_NEWUP    (HUD_ROW_LVMSG - 1)
+#define HUD_NEW_TEXT     "NEW "
+#define HUD_NEW_LEN      3
+#define HUD_NEW_STEP     3
+#define HUD_NEW_INTRO    (HUD_NEW_LEN * HUD_NEW_STEP)
+#define HUD_NEW_EVERY    (10 * (IS_PAL_SYSTEM ? 50 : 60))
+// Con récord, la línea de BEST parpadea: BEST_BLINK frames puesta y otros
+// tantos quitada.
+#define BEST_BLINK       32
 #define HUD_ROW_HOLD     20
 // " !!!" se dibuja en un rectángulo que empieza en (W/2, H - H/1.9) y mide
 // la pantalla entera, con readySt, que es MiddleCenter: el texto queda
@@ -127,7 +139,7 @@ static u16 iconWeapon = 0xFFFF;
 // directamente, sin la reserva de letras encima de los agujeros (src/hole.c);
 // en NTSC (fila 24) cortaría el agujero de abajo mientras se ve, pero el port
 // es PAL (decisión 1). "ACHIEVEMENT! <nombre> +<monedas>", con las monedas en
-// amarillo como COINS; como mucho 13 + 20 + 2 + 4 = 39 columnas.
+// el color de las cifras; como mucho 13 + 20 + 2 + 4 = 39 columnas.
 #define HUD_ACH_PREFIX   "ACHIEVEMENT! "
 
 #define HUD_ARENA_TEXT   "ARENA!"
@@ -160,6 +172,14 @@ static bool alertWant, alertOn;
 static bool levelWant, levelOn;
 static bool levelHeld;      // pausa entre niveles: el mensaje no caduca
 static u16  levelShownLv;
+static u16  newT;           // frames desde la subida (la animación de NEW)
+static u8   newShown = HUD_NEW_LEN;     // letras de NEW a la vista
+static u8   newUp = HUD_NEW_LEN;        // la levantada (HUD_NEW_LEN: ninguna)
+static bool newRowUsed;
+static bool newDirty;       // NEW ha cambiado y falta pintarlo
+static char levelText[16];  // "NEW LEVEL n", como está puesto
+static u16  bestT;          // frames con récord (el parpadeo de BEST)
+static bool bestHidden;
 static u32  levelShownFactor;
 
 // " !!!": oleadaT.
@@ -274,15 +294,6 @@ static u16 textTile(char c)
 {
     return textAttr | (TILE_FONT_INDEX + (u8)(c - 32));
 }
-
-static u16 yellowTile(char c)
-{
-    if ((c < '0') || (c > '9')) return textTile(c);
-
-    return (textAttr & ~TILE_ATTR_PALETTE_MASK) | TILE_ATTR(PAL0, FALSE, FALSE, FALSE)
-           | (yellowBase + (c - '0'));
-}
-
 
 // ---------------------------------------------------------------------------
 // Glifos grandes
@@ -400,12 +411,12 @@ static void recolor(char c, u16 idx, u16 dst)
     u16 w;
 
     // La fuente ya lleva su sombra (índice TEXT_SHADOW_IDX, ver src/hole.c):
-    // la letra (índice 15) pasa a 'idx' y la sombra se queda.
+    // la letra (índice TEXT_WORD_IDX, 14) pasa a 'idx' y la sombra se queda.
     VTile_read(TILE_FONT_INDEX + (u8)(c - 32), t);
     for (w = 0; w < 8; w++)
     {
         const u32 v = t[w];
-        const u32 m = (v & (v >> 1) & (v >> 2) & (v >> 3)) & 0x11111111;   // == 15
+        const u32 m = ((v >> 3) & (v >> 2) & (v >> 1) & ~v) & 0x11111111;  // == 14
 
         t[w] = (v & ~((m << 4) - m)) | (m * idx);
     }
@@ -416,6 +427,8 @@ static void recolor(char c, u16 idx, u16 dst)
 // tiles desde 'dst'.
 static void loadBig(char c, u16 dst)
 {
+    // Las cifras, en blanco (8); las letras, en gris (ver TEXT_WORD_COL).
+    const u32 ink = ((c >= '0') && (c <= '9')) ? 0x88888888UL : (TEXT_WORD_IDX2 * 0x11111111UL);
     u16 g = 0, y, tx, ty;
     u32 white[HUD_GLYPH_TILES][16];
 
@@ -443,7 +456,7 @@ static void loadBig(char c, u16 dst)
                 const u16 yy = (ty * 8) + w;
                 const u32 sh = (yy >= 2) ? (white[tx][yy - 2] & ~white[tx][yy]) : 0;
 
-                t[w] = (white[tx][yy] & 0x88888888UL) | (sh & 0x11111111UL);
+                t[w] = (white[tx][yy] & ink) | (sh & 0x11111111UL);
             }
             VDP_loadTileData(t, dst + (ty * 2) + tx, 1, CPU);
         }
@@ -494,13 +507,11 @@ void HUD_initGraphics(void)
     // El negro de la sombra de la fuente del sistema (ver src/hole.c).
     PAL_setColor(TEXT_SHADOW_IDX, 0x0000);
 
-    // 10 cifras amarillas, la admiración roja y el icono: 15 tiles.
-    yellowBase = VTile_alloc(10 + 1 + (HUD_ICON_TILES * HUD_ICON_TILES));
-    redBang = yellowBase + 10;
+    // La admiración roja y el icono: 5 tiles.
+    redBang = VTile_alloc(1 + (HUD_ICON_TILES * HUD_ICON_TILES));
     iconBase = redBang + 1;
-    for (i = 0; i < 10; i++) recolor('0' + i, HUD_IDX_YELLOW, yellowBase + i);
     recolor('!', HUD_IDX_RED, redBang);
-    PAL_setColor(HUD_IDX_YELLOW, HUD_COL_YELLOW);
+    PAL_setColor(TEXT_WORD_IDX, TEXT_WORD_COL);
     PAL_setColor(HUD_IDX_RED, HUD_COL_RED);
 }
 
@@ -522,6 +533,7 @@ static u16 coinsRow(void)
 static void clearMessageRows(void)
 {
     Hole_hideTextRow(HUD_ROW_ARENA);
+    Hole_hideTextRow(HUD_ROW_NEWUP);
     Hole_hideTextRow(HUD_ROW_LVMSG);
     Hole_hideTextRow(HUD_ROW_LVMSG + 1);
     Hole_hideTextRow(HUD_ROW_HOLD);
@@ -669,9 +681,52 @@ static void drawTopLine(bool full)
     shownScore = g_score;
 }
 
-static void drawStatic(void)
+// "<best>BEST": el récord de antes de la partida (globales.maxKills1, que en
+// MonsterLite sólo se actualiza al morir: S/gameControl.cs:720, 797-800).
+// Cuando se supera, el de ahora, y la línea parpadea despacio (petición del
+// usuario del 2026-12-04). Sin sombra (S/HUD.cs:352, comentada).
+static void drawBest(void)
 {
     char buf[12];
+    u16 t[HUD_RIGHT_W];
+    const u32 v = (g_score > g_bestAtStart) ? g_score : g_bestAtStart;
+    u16 n = 0, i;
+
+    if (!bestHidden)
+    {
+        n = fmtNum(buf, (v > HUD_NUM_MAX) ? HUD_NUM_MAX : v);
+        for (i = 0; i < n; i++) t[i] = textTile(buf[i]);
+        t[n] = textTile('B'); t[n + 1] = textTile('E');
+        t[n + 2] = textTile('S'); t[n + 3] = textTile('T');
+        n += 4;
+    }
+    else
+    {
+        for (i = 0; i < HUD_RIGHT_W; i++) t[i] = textTile(' ');
+        n = HUD_RIGHT_W;
+    }
+    drawRight(gRow(HUD_ROW_BEST), HUD_RIGHT_W, t, n);
+    shownBest = v;
+}
+
+static void bestTick(void)
+{
+    bool hidden = FALSE;
+
+    if (g_score > g_bestAtStart) hidden = (++bestT / BEST_BLINK) & 1;
+    else                         bestT = 0;
+
+    if (!staticDrawn || (gRow(HUD_ROW_BEST) < 0)) { bestHidden = hidden; return; }
+
+    if ((hidden != bestHidden) || ((g_score > g_bestAtStart) && (g_score != shownBest)))
+    {
+        bestHidden = hidden;
+        drawBest();
+    }
+}
+
+static void drawStatic(void)
+{
     u16 tiles[HUD_COLS];
     u16 i;
 
@@ -697,20 +752,7 @@ static void drawStatic(void)
         VDP_setTileMapDataRow(BG_A, tiles, gRow(HUD_ROW_WEAPON), HUD_NAME_COL, 8, DMA_QUEUE_COPY);
     }
 
-    // "<best>BEST": globales.maxKills1, que en MonsterLite sólo se actualiza
-    // al morir (setScores, S/gameControl.cs:720, 797-800): durante la
-    // partida es el récord de antes de empezarla, g_bestAtStart. Sin sombra
-    // (S/HUD.cs:352, comentada).
-    {
-        u16 t[HUD_RIGHT_W];
-        const u16 n = fmtNum(buf, (g_bestAtStart > HUD_NUM_MAX) ? HUD_NUM_MAX : g_bestAtStart);
-
-        for (i = 0; i < n; i++) t[i] = yellowTile(buf[i]);
-        t[n] = textTile('B'); t[n + 1] = textTile('E');
-        t[n + 2] = textTile('S'); t[n + 3] = textTile('T');
-        drawRight(gRow(HUD_ROW_BEST), HUD_RIGHT_W, t, n + 4);
-        shownBest = g_bestAtStart;
-    }
+    drawBest();
 }
 
 static void drawLevel(void)
@@ -753,10 +795,35 @@ static void drawCoins(bool show)
         static const char label[] = "COINS ";
 
         for (i = 0; i < 6; i++) buf[col + i] = textTile(label[i]);
-        for (i = 0; i < nd; i++) buf[col + 6 + i] = yellowTile(num[i]);
+        for (i = 0; i < nd; i++) buf[col + 6 + i] = textTile(num[i]);
     }
 
     VDP_setTileMapDataRow(BG_A, buf, shownCoinsRow, HUD_COINS_COL0, HUD_COINS_W, DMA_QUEUE_COPY);
+}
+
+// La fila de "NEW LEVEL n" y la de la letra levantada: lo único que cambia
+// con la animación (rehacer el mensaje entero cada 3 frames costaba ~18
+// vueltas de 600 en el caso peor).
+static void drawNewRows(void)
+{
+    char buf[sizeof(levelText)];
+    const u16 n = strCopy(buf, levelText);
+    const u16 col = (HUD_COLS - n) / 2;
+    u16 i;
+
+    for (i = newShown; i < HUD_NEW_LEN; i++) buf[i] = ' ';
+    if (newUp < HUD_NEW_LEN)
+    {
+        const char one[2] = { levelText[newUp], 0 };
+
+        buf[newUp] = ' ';
+        Hole_drawTextRow(one, col + newUp, HUD_ROW_NEWUP);
+        newRowUsed = TRUE;
+    }
+    // En blanco, sin soltar la fila: soltarla y volver a pedirla la reescribe
+    // entera. Se suelta al quitar el mensaje.
+    else if (newRowUsed) Hole_drawTextRow(" ", col, HUD_ROW_NEWUP);
+    Hole_drawTextRow(buf, col, HUD_ROW_LVMSG);
 }
 
 static void drawLevelMsg(void)
@@ -768,9 +835,9 @@ static void drawLevelMsg(void)
     // "LEVEL n\n<size=16>NEXT UPGRADE: SCORE x!</size>" (S/HUD.cs:241-243),
     // con los valores de ahora: si vuelve a subir con el mensaje puesto,
     // cambia.
-    n = strCopy(buf, "LEVEL ");
-    n += fmtNum(buf + n, g_level);
-    Hole_drawTextRow(buf, (HUD_COLS - n) / 2, HUD_ROW_LVMSG);
+    n = strCopy(levelText, HUD_NEW_TEXT "LEVEL ");
+    fmtNum(levelText + n, g_level);
+    drawNewRows();
 
     n = strCopy(buf, "NEXT UPGRADE: SCORE ");
     n += fmtNum(buf + n, (up > HUD_NUM_MAX) ? HUD_NUM_MAX : up);
@@ -815,18 +882,17 @@ static void drawAchieve(u8 id)
     if (id != ACH_NONE)
     {
         char s[HUD_COLS + 8];
-        u16 n, d0, col, i;
+        u16 n, col, i;
 
         n = strCopy(s, HUD_ACH_PREFIX);
         n += strCopy(s + n, Achieve_name(id));
         s[n++] = ' ';
         s[n++] = '+';
-        d0 = n;
         n += fmtNum(s + n, Achieve_reward(id));
         if (n > HUD_COLS) n = HUD_COLS;
 
         col = (HUD_COLS - n) / 2;
-        for (i = 0; i < n; i++) buf[col + i] = (i >= d0) ? yellowTile(s[i]) : textTile(s[i]);
+        for (i = 0; i < n; i++) buf[col + i] = textTile(s[i]);
     }
 
     VDP_setTileMapDataRow(BG_A, buf, row, 0, HUD_COLS, DMA_QUEUE_COPY);
@@ -1022,6 +1088,10 @@ void HUD_setHold(bool on)  { holdWant = on; }
 void HUD_levelUp(void)
 {
     levelWant = TRUE;
+    levelOn = FALSE;            // se repinta, con NEW desde el principio
+    newT = 0;
+    newShown = 1;
+    newUp = HUD_NEW_LEN;
     if (levelWaits < HUD_LEVEL_WAITS) levelLeft[levelWaits++] = ML_LEVEL_MSG_F;
 }
 
@@ -1042,6 +1112,29 @@ void HUD_waveAlert(void)
     if (alertWant) return;
     alertWant = TRUE;
     alertLeft = ML_ALERT_F;
+}
+
+static void newTick(void)
+{
+    u8 shown = HUD_NEW_LEN, up = HUD_NEW_LEN;
+
+    if (!levelWant || !levelOn) return;
+
+    newT++;
+    if (newT < HUD_NEW_INTRO) shown = (newT / HUD_NEW_STEP) + 1;
+    else
+    {
+        const u16 w = (newT - HUD_NEW_INTRO) % HUD_NEW_EVERY;
+
+        if (w < HUD_NEW_INTRO) up = w / HUD_NEW_STEP;
+    }
+
+    if ((shown != newShown) || (up != newUp))
+    {
+        newShown = shown;
+        newUp = up;
+        newDirty = TRUE;        // lo pinta HUD_update
+    }
 }
 
 void HUD_tick(bool timeRuns)
@@ -1073,6 +1166,9 @@ void HUD_tick(bool timeRuns)
         }
         levelWaits = (u8)j;
     }
+
+    bestTick();
+    newTick();
 }
 
 static NO_INLINE void updateWork(void);
@@ -1086,7 +1182,7 @@ void HUD_update(void)
         && (alertWant == alertOn) && (levelWant == levelOn)
         && (g_playerBullets == shownBullets) && (g_score == shownScore)
         && (g_level == shownLevel) && (g_factorLevel == shownFactor)
-        && (achWant == achOn)
+        && (achWant == achOn) && !newDirty
         && staticDrawn && ((slideY >> 6) == shownOff))
         return;
 
@@ -1163,6 +1259,8 @@ static NO_INLINE void updateWork(void)
         if (levelOn) drawLevelMsg();
         else
         {
+            Hole_hideTextRow(HUD_ROW_NEWUP);
+            newRowUsed = FALSE;
             Hole_hideTextRow(HUD_ROW_LVMSG);
             Hole_hideTextRow(HUD_ROW_LVMSG + 1);
         }
@@ -1171,4 +1269,6 @@ static NO_INLINE void updateWork(void)
     {
         drawLevelMsg();
     }
+    else if (levelOn && newDirty) drawNewRows();
+    newDirty = FALSE;
 }

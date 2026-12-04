@@ -68,6 +68,7 @@ from ml_icons import read_png, write_png  # noqa: E402
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAL_SRC = os.path.join(REPO, "res", "sprite", "dot.png")
 OUT = os.path.join(REPO, "res", "sprite", "lineseg.png")
+OUT_THICK = os.path.join(REPO, "res", "sprite", "laserseg.png")
 TAB = os.path.join(REPO, "res", "lineseg_tab.h")
 BLUE = 5
 
@@ -87,14 +88,23 @@ QX = 320 // CELL + 1    # 0..40
 QY = 240 // CELL + 1    # 0..30
 
 
-def tiles():
+def tiles(thick=False):
+    """thick: los puntos de 2x2 (el haz de LASER y MOIRE). Si no, un trazo
+    continuo de 1 px (líneas y rayos: petición del usuario del 2026-12-04)."""
     out = []
     for sx, sy, cw, ch, n, ox, oy in SEGS:
         img = np.zeros((ch * 8, cw * 8), np.int32)
-        for k in range(n):
-            x, y = ox + k * sx, oy + k * sy
-            assert x + 2 <= cw * 8 and y + 2 <= ch * 8, (sx, sy, k)
-            img[y:y + 2, x:x + 2] = BLUE
+        if thick:
+            for k in range(n):
+                x, y = ox + k * sx, oy + k * sy
+                assert x + 2 <= cw * 8 and y + 2 <= ch * 8, (sx, sy, k)
+                img[y:y + 2, x:x + 2] = BLUE
+        else:
+            m = n * max(sx, sy)
+            for t in range(m):
+                x = ox + int(t * n * sx / m + 0.5)
+                y = oy + int(t * n * sy / m + 0.5)
+                img[y, x] = BLUE
         for c in range(cw):             # el VDP lee por columnas
             for r in range(ch):
                 out.append(img[r * 8:(r + 1) * 8, c * 8:(c + 1) * 8])
@@ -151,6 +161,7 @@ def main():
     _, plte = read_png(PAL_SRC)
     t = tiles()
     write_png(OUT, np.vstack(t), plte)
+    write_png(OUT_THICK, np.vstack(tiles(thick=True)), plte)
     print("  %s: %d tiles" % (os.path.relpath(OUT, REPO), len(t)))
 
     idx, rx, ry, dr = table()

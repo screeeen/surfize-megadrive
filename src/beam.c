@@ -1,4 +1,5 @@
 #include "beam.h"
+#include "menu.h"
 #include "spr.h"
 #include "vramspr.h"
 #include "fastmath.h"
@@ -185,6 +186,8 @@ void Beam_initDots(void)
     raysReset();
 }
 
+static bool laserLoaded;                    // ver Beam_laserDraw
+
 void Beam_clear(void)
 {
     u16 i;
@@ -192,6 +195,8 @@ void Beam_clear(void)
     for (i = 0; i < BEAM_SEGMENTS; i++) sprHide(segSprite[i]);
     raysReset();
     Beam_laserOff();
+    laserLoaded = FALSE;
+    Beam_burstStop();
     // Las líneas, a rehacer enteras, y las holo, a volver a pedir.
     lineHolosOK = FALSE;
     linesReset(0);
@@ -1017,6 +1022,7 @@ static u16 laserN;
 static s16 laserX0, laserY0;        // la nave cuando se dibujó
 static s16 laserDX, laserDY;        // lo que se ha movido desde entonces
 static const s8 laserNoise[2 * (RAY_VERTS - 2)];    // sin ruido: recto
+#define LASER_FIRST     56                  // en Menu_spareTiles()
 
 void Beam_laserDraw(s16 x0, s16 y0, s16 x1, s16 y1)
 {
@@ -1029,7 +1035,17 @@ void Beam_laserDraw(s16 x0, s16 y0, s16 x1, s16 y1)
     rd.fy = y0 + 0x80;
     rd.tx = x1 + 0x80;
     rd.ty = y1 + 0x80;
-    rd.attr = rayAttrWhite;
+    // Con los tramos de puntos de 2x2 (laserseg.png), no los finos de las
+    // líneas y los rayos: en la VRAM de los iconos de arma del menú, detrás
+    // de lo que usa el disco de la bomba. El game over la pisa: se vuelve a
+    // subir en el primer disparo después de cada Beam_clear.
+    if (!laserLoaded)
+    {
+        laserLoaded = TRUE;
+        DMA_queueDma(DMA_VRAM, (void*)laserSegTiles.tiles, (Menu_spareTiles() + LASER_FIRST) * 32,
+                     laserSegTiles.numTile * 16, 2);
+    }
+    rd.attr = TILE_ATTR_FULL(PAL3, FALSE, FALSE, FALSE, Menu_spareTiles() + LASER_FIRST);
     (void)Beam_rayDraw(&rd);
     laserN = (u16)((rd.out - laserSlot) >> 1);
     laserX0 = x0;
@@ -1047,6 +1063,95 @@ void Beam_laserMoveTo(s16 x0, s16 y0)
 void Beam_laserOff(void)
 {
     laserN = 0;
+}
+
+// ---------------------------------------------------------------------------
+// 5. LA DESCARGA DEL POWER-UP DE RAYOS (petición del usuario del 2026-12-04;
+// invención)
+//
+// Al cogerlo, BURST_RAYS rayos salen del power-up hacia ninguna parte: uno por
+// sector, con el largo, el ruido y el color al azar, y cada frame se rehacen
+// BURST_REDO de ellos. Sólo dibujo. Van en la tabla del VDP con los demás
+// rayos (Beam_raysFlush), con lo que deje libre el juego, así que con la arena
+// llena se ven menos. Se guardan sin la sacudida, como el haz.
+// ---------------------------------------------------------------------------
+#define BURST_RAYS      7
+#define BURST_REDO      2
+#define BURST_FRAMES    30
+#define BURST_MIN       50                  // largo en px
+#define BURST_SPAN      96                  // y lo que se le suma al azar (< BURST_SPAN)
+
+// cos(i * 22,5 grados) * 256
+static const s16 burstCos[16] =
+{
+    256, 237, 181, 98, 0, -98, -181, -237, -256, -237, -181, -98, 0, 98, 181, 237
+};
+
+static u32 burstSlot[BURST_RAYS][RAY_SLOT_ENTRIES * 2];
+static u16 burstN[BURST_RAYS];
+static s16 burstX, burstY;          // el power-up
+static u16 burstLeft;               // frames que quedan
+static u16 burstNext;               // el que toca rehacer
+
+static void burstMake(u16 i)
+{
+    const u16 rnd = rayRand();
+    // Un sector de 360 / BURST_RAYS para cada uno, con un paso de holgura.
+    const u16 a = (((i * 16) / BURST_RAYS) + (rnd & 1)) & 15;
+    const s16 len = BURST_MIN + (s16)(((rnd >> 8) * BURST_SPAN) >> 8);
+    s16 x = burstX + (s16)(((s32)burstCos[a] * len) >> 8);
+    s16 y = burstY + (s16)(((s32)burstCos[(a + 12) & 15] * len) >> 8);
+    RayDraw rd;
+
+    // Dentro del campo: una entrada con x = 0 en el VDP taparía sprites.
+    if (x < 8) x = 8; else if (x > PLAYFIELD_W - 8) x = PLAYFIELD_W - 8;
+    if (y < 8) y = 8; else if (y > PLAYFIELD_H - 8) y = PLAYFIELD_H - 8;
+
+    rd.out = burstSlot[i];
+    rd.left = RAY_SLOT_ENTRIES;
+    rd.nz = &rayNoise[rayRand() & (RAY_NOISE_TAB - 1)];
+    rd.fx = burstX + 0x80;
+    rd.fy = burstY + 0x80;
+    rd.tx = x + 0x80;
+    rd.ty = y + 0x80;
+    switch ((rnd >> 1) & 3)
+    {
+        case 0:  rd.attr = rayAttrGreen;  break;
+        case 1:  rd.attr = rayAttrSilver; break;
+        case 2:  rd.attr = rayAttrBlue;   break;
+        default: rd.attr = rayAttrWhite;  break;
+    }
+    (void)Beam_rayDraw(&rd);
+    burstN[i] = (u16)((rd.out - burstSlot[i]) >> 1);
+}
+
+void Beam_burstStart(fix16 x, fix16 y)
+{
+    u16 i;
+
+    burstX = F2I(x);
+    burstY = F2I(y);
+    for (i = 0; i < BURST_RAYS; i++) burstMake(i);
+    burstNext = 0;
+    burstLeft = BURST_FRAMES;
+}
+
+void Beam_burstTick(void)
+{
+    u16 k;
+
+    if (!burstLeft || !--burstLeft) return;
+
+    for (k = 0; k < BURST_REDO; k++)
+    {
+        burstMake(burstNext);
+        if (++burstNext >= BURST_RAYS) burstNext = 0;
+    }
+}
+
+void Beam_burstStop(void)
+{
+    burstLeft = 0;
 }
 
 // Los rayos en la tabla del VDP, desde la entrada nGame (la primera que el
@@ -1077,6 +1182,25 @@ u16 Beam_raysFlush(u16 nGame)
         {
             *d++ = (*s++ + ky) | ++link;
             *d++ = *s++ + kx;
+        }
+    }
+
+    if (burstLeft)
+    {
+        const u32 ky = (u32)(s32)(-g_shakeY) << 16;
+        const u32 kx = (u32)(s32)(-g_shakeX);
+
+        for (k = 0; (k < BURST_RAYS) && room; k++)
+        {
+            const u32 *s = burstSlot[k];
+            u16 m = (burstN[k] > room) ? room : burstN[k];
+
+            room -= m;
+            while (m--)
+            {
+                *d++ = (*s++ + ky) | ++link;
+                *d++ = *s++ + kx;
+            }
         }
     }
 

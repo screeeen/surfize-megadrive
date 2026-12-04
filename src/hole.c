@@ -499,6 +499,9 @@ static bool evictHidden(s16 keep)
     return FALSE;
 }
 
+// El color de las letras compuestas que no son cifras (ver TEXT_WORD_COL).
+#define HOLE_TEXT_WORD  (TEXT_WORD_IDX2 * 0x11111111UL)
+
 static u16 fontAttr(char ch)
 {
     return fontBase | (TILE_FONT_INDEX + (u8)(ch - 32));
@@ -542,7 +545,8 @@ static u32 shadowRow(u16 g, u16 w)
     return w ? (fontMask[g][w - 1] & ~fontMask[g][w]) : 0;
 }
 
-// Pinta la sombra en los 96 glifos de la fuente del sistema, en la VRAM.
+// Pinta la sombra en los 96 glifos de la fuente del sistema, en la VRAM, y
+// pasa al gris la letra de los que no son cifras (ver TEXT_WORD_COL).
 static void shadowFont(void)
 {
     u16 g, w;
@@ -584,6 +588,8 @@ static void shadowFont(void)
             const u32 sh = w ? (m[w - 1] & ~m[w]) : 0;
 
             t[w] |= sh & (TEXT_SHADOW_IDX * 0x11111111UL);
+            if ((g < ('0' - 32)) || (g > ('9' - 32)))
+                t[w] = (t[w] & ~m[w]) | (m[w] & (TEXT_WORD_IDX * 0x11111111UL));
         }
         VDP_loadTileData(t, TILE_FONT_INDEX + g, 1, CPU);
     }
@@ -678,7 +684,7 @@ static bool textCell(u16 k, u16 c, u16 under)
             const u32 m = mask[w];
             const u32 sh = shadowRow(g, w);
 
-            cell[w] = (under8[w] & ~(m | sh)) | (textWhite & m) | (0x11111111UL & sh);
+            cell[w] = (under8[w] & ~(m | sh)) | ((((ch >= '0') && (ch <= '9')) ? textWhite : HOLE_TEXT_WORD) & m) | (0x11111111UL & sh);
         }
     }
 

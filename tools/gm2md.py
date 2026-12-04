@@ -274,10 +274,12 @@ def trim_window(idx, cell, out):
 
 
 def sheet(name, sprite, cell, natural, rotations=8, pal=SPRITE_PAL, frame_limit=None,
-          shadow=None, trim=None):
+          shadow=None, trim=None, remap=None):
     """Genera una hoja de frames: columnas = animación, filas = rotación.
 
     shadow=(dx, dy) pinta la sombra tramada desplazada (ver add_shadow).
+
+    remap={de: a} cambia índices de la paleta antes de poner la sombra.
 
     trim=N recorta cada frame a N x N alrededor de su dibujo (sombra incluida)
     y apunta en TRIM_OFFSETS[name] dónde queda la esquina respecto al centro
@@ -307,6 +309,8 @@ def sheet(name, sprite, cell, natural, rotations=8, pal=SPRITE_PAL, frame_limit=
         rot = ((360.0 / rotations) * r + offset) % 360
         for c in range(cols):
             idx = to_indices(render(files[c], ox, oy, canvas, cell, rot), cell, pal)
+            if remap:
+                idx = bytearray(remap.get(v, v) for v in idx)
             if shadow:
                 idx = add_shadow(idx, cell, *shadow)
             x0, y0 = trim_window(idx, cell, oc) if trim else (0, 0)
@@ -1055,7 +1059,10 @@ def main():
     # Sombras: la nave vuela, asi que la suya va mas separada que la de los
     # bichos, que van por el suelo (ver SHADOW_AIR).
     SH_AIR, SH_GROUND = SHADOW_AIR, SHADOW_GROUND
-    sheet("player", "sprite173", 24, "up", rotations=ROT_SMOOTH, shadow=SH_AIR)
+    # La nave, en amarillo (petición del usuario del 2026-12-04): su blanco
+    # (2) y su gris claro (11) pasan al amarillo (3).
+    sheet("player", "sprite173", 24, "up", rotations=ROT_SMOOTH, shadow=SH_AIR,
+          remap={2: 3, 11: 3})
     # oSpider:   image_angle = direction - 90, 8 frames de animación
     sheet("spider", "sprite185", 24, "up", shadow=SH_GROUND, trim=16)
     # oCabeza1:  image_angle = direction      -> arte hacia la derecha

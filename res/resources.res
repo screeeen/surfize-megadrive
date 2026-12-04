@@ -44,6 +44,8 @@ SPRITE trailSprite  "sprite/trail.png"  1 1 FAST
 # Los rayos de MonsterLite usan los mismos tiles; su tabla de tramos,
 # res/rayseg_tab.h, sale de python3 tools/ml_rayseg.py (ver src/beam.c).
 TILESET lineSegTiles "sprite/lineseg.png" NONE NONE ROW
+# Los mismos tramos con puntos de 2x2: el haz de LASER y MOIRE.
+TILESET laserSegTiles "sprite/laserseg.png" NONE NONE ROW
 # El aro de cuando la nave recoge una nave holo (petición del usuario del
 # 2026-11-27): un cuarto de aro de 16x16 por radio, python3 tools/ml_holoring.py.
 # Sin comprimir y sin recortar (opt_type NONE): se sube por DMA (VStream) a
@@ -141,3 +143,6 @@ WAV mlBtnShort    "sound/mlBtnShort.wav"    XGM2
 WAV mlBtnLong     "sound/mlBtnLong.wav"     XGM2
 WAV mlBombMix     "sound/mlBombMix.wav"     XGM2
 WAV mlRaysMix     "sound/mlRaysMix.wav"     XGM2
+# La fuente de texto: sFont2 a 8x8, en vez de la de SGDK (petición del
+# usuario del 2026-12-04). python3 tools/ml_font8.py
+TILESET gameFont "sprite/font8.png" NONE NONE ROW

@@ -9,14 +9,15 @@
 // Lo que pinta MonsterLite en apaisado, y dónde va aquí (columnas y filas de
 // 8 px; las filas de abajo se calculan con el alto que se ve, 240 o 224):
 //
+//   (cifras en blanco, palabras en gris claro, petición del usuario del 2026-12-04)
 //   línea de arriba        "BULLETS<n> <n>SCORE"       filas 0-1, glifos grandes
 //                           (balas pegadas a BULLETS, puntuación pegada a
 //                           SCORE, alineada a la derecha; ver drawTopLine)
 //   debajo, a la izquierda  icono del arma y su nombre  filas 2-3 / fila 2
-//   a la derecha            "<best>BEST" (en amarillo)  fila 2
+//   a la derecha            "<best>BEST"   fila 2
 //                           "LEVEL <n>"                 fila 3
 //                           "UPGRADE AT: <n>"           fila 4
-//   abajo, centrado         "COINS <saldo>" (amarillo)  fila 28 (26 en NTSC)
+//   abajo, centrado         "COINS <saldo>"   fila 28 (26 en NTSC)
 //   mensajes                "ARENA!"                    fila 5
 //                           "LEVEL n" / "NEXT UPGRADE: SCORE x!"  filas 9-10
 //                           " !!!" (en rojo)            fila 12

@@ -107,6 +107,12 @@ void Beam_raysDefer(void);
 // Los tiles de los tramos de las líneas y los rayos (ver src/beam.c).
 void Beam_initDots(void);
 
+// La descarga del power-up de rayos: rayos al azar desde (x, y), sólo dibujo.
+// Tick, una vez por frame de partida, también con el juego parado.
+void Beam_burstStart(fix16 x, fix16 y);
+void Beam_burstTick(void);
+void Beam_burstStop(void);
+
 // Una vez por frame, dentro de la partida.
 void Beam_update(u16 weaponIndex, u16 ammo, fix16 px, fix16 py, fix16 angle);
 

@@ -43,11 +43,14 @@
 // el ding), y lo que se repite se reparte los dos canales.
 //
 //   15  música del menú (canal 1): nada la corta
+//   14  la mezcla de la bomba (BOOM + estallido + EXPLOSIONS): entra siempre
+//       y nada la corta, salvo otra bomba (petición del usuario del
+//       2026-12-04)
 //   13  voces: ARENA, AWESOME, CARALLUDO, repetea, las de arma de la
-//       tienda, y las mezclas de la bomba (BOOM + estallido + EXPLOSIONS) y
-//       de los rayos (estallido + RAYS), que desde la quinta entrega van
-//       cada una en una sola muestra y un solo canal (antes, con tres voces
-//       en dos canales, el estallido de los rayos se quedaba sin canal)
+//       tienda, y la mezcla de los rayos (estallido + RAYS). Las mezclas,
+//       desde la quinta entrega, van en una sola muestra y un solo canal
+//       (antes, con tres voces en dos canales, el estallido de los rayos se
+//       quedaba sin canal)
 //    9  recoger paquete o moneda, botones. El paquete (mlPowUp, 1,27 s)
 //       baja a 5 pasados PICKUP_DECAY frames (0,3 s en PAL): con 9 toda la
 //       muestra, los disparos y los impactos no podían cortarlo y al coger
@@ -67,6 +70,7 @@
 // encima, se perdían los impactos (3 de 18). En MonsterLite se oyen todos.
 // ---------------------------------------------------------------------------
 #define PRIO_MUSIC      15
+#define PRIO_BOMB       14
 #define PRIO_VOICE      13
 #define PRIO_PICKUP     9
 #define PRIO_PICKUP_LATE 5      // el paquete, pasados PICKUP_DECAY frames
@@ -132,7 +136,7 @@ static const Sample samples[SFX_COUNT] =
     // La bomba y los rayos, cada uno en una sola muestra (las voces BOOM y
     // EXPLOSIONS o RAYS con el estallido de bombaAmarilla): con la prioridad
     // de las voces, que es lo que llevan dentro.
-    [SFX_ML_BOMB_MIX]  = S(mlBombMix,     PRIO_VOICE),
+    [SFX_ML_BOMB_MIX]  = S(mlBombMix,     PRIO_BOMB),
     [SFX_ML_RAYS_MIX]  = S(mlRaysMix,     PRIO_VOICE),
     [SFX_ML_AWESOME]   = S(mlAwesome,     PRIO_VOICE),
     [SFX_ML_CARALLUDO] = S(mlCaralludo,   PRIO_VOICE),

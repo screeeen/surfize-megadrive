@@ -475,6 +475,10 @@
 // frames de 50 Hz, 31 por frame (los dos lados escalan igual). Caja de 0,5 u
 // a escala 2 = 1 u -> 20x20 px centrada.
 #define ML_ITEM_LIFE_F        167
+// El paquete dura aquí el doble, 6,7 s (petición del usuario del 2026-12-04);
+// la moneda, lo de MonsterLite. Al recogerlo, la vida se recorta a
+// ML_ITEM_LIFE_F para que la subida no dure más que antes.
+#define ML_PACK_LIFE_F        (2 * ML_ITEM_LIFE_F)
 #define ML_ITEM_LIFT_DEC      31
 #define ML_PACK_RISE          FIX16R(2.4)
 #define ML_ITEM_HALF          10
@@ -525,8 +529,9 @@
 #define ML_GROUND_POW_MAX     6
 
 // Cajas: Bomba.prefab, BoxCollider de 0,7 u (14 px); RayosBomba.prefab, de
-// 1 u (20 px). La nave las toca con su esfera de 3,6 px.
-#define ML_BOMB_HALF          7
+// 1 u (20 px). La nave las toca con su esfera de 3,6 px. La de la bomba, aquí
+// al doble, 28 px (petición del usuario del 2026-12-04).
+#define ML_BOMB_HALF          14
 #define ML_RAYS_HALF          10
 
 // playerMovement.OnTriggerEnter, bomba y rayos: System.Threading.Thread.Sleep
