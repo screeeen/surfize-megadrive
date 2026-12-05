@@ -55,7 +55,8 @@ FADE_IN = 27            # muestras de fundido de entrada: 2 ms a 13300 Hz
 FADE_OUT = 66           # muestras de fundido de salida: 5 ms a 13300 Hz
 PEAK = 16384            # pico tras normalizar, en 16 bits: -6 dBFS (64 de 128)
 TRIM = 384              # cola de las mezclas: lo que queda en +-1 al pasar a 8 bits
-NO_TOUCH = {"musMenu"}  # la música no se toca (sólo el redondeo a 8 bits)
+NO_TOUCH = {"musMenu"}  # la música no se toca (redondeo y fundido final)
+MUSIC_FADE = 3 * RATE   # musMenu no va en bucle: sus últimos 3 s se funden
 
 # Sonidos que usa el port, con el nombre del recurso. Desde el bloque 12
 # (decisión del usuario del 2026-11-21) sólo los que no tienen equivalente en
@@ -137,7 +138,8 @@ def load(name):
 
 def finish(v, touch):
     """Normaliza el pico a PEAK, funde la entrada y la salida y pasa a u8.
-    Con touch FALSE (la música), sólo redondea. Devuelve (u8, ganancia)."""
+    Con touch FALSE (la música), sólo redondea y funde el final (MUSIC_FADE).
+    Devuelve (u8, ganancia)."""
     n = len(v)
     k = 1.0
     if touch:
@@ -150,6 +152,8 @@ def finish(v, touch):
                 x = x * i / FADE_IN
             if i >= n - FADE_OUT:
                 x = x * (n - 1 - i) / FADE_OUT
+        elif i >= n - MUSIC_FADE:
+            x = x * ((n - 1 - i) / MUSIC_FADE) ** 2
         q = math.floor(x / 256.0 + 0.5)        # redondeo, no al par
         out[i] = max(-128, min(127, q)) + 128
     return bytes(out), k

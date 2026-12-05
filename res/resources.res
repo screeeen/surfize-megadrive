@@ -108,6 +108,9 @@ WAV sfxAranaMorte "sound/sfxAranaMorte.wav" XGM2
 # auditoría de audio del 2026-11-29, P5. dustSnd no se usaba suelto.
 WAV sfxAranaDust  "sound/sfxAranaDust.wav"  XGM2
 WAV musMenu       "sound/musMenu.wav"       XGM2
+# La del splash: serpentSong de MonsterLite (python3 tools/ml2md_audio.py)
+WAV musSplash     "sound/musSplash.wav"     XGM2
+WAV musSplashTail "sound/musSplashTail.wav" XGM2
 # triggerSpeech(): una voz por arma al cambiarla en el menu
 WAV spk0          "sound/spk0.wav"          XGM2
 WAV spk1          "sound/spk1.wav"          XGM2

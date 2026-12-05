@@ -2,9 +2,8 @@
 #include "fastmath.h"
 #include "game.h"
 
-fix16 Entity_mlSpeed(u16 level, u16 maxMu)
+static fix16 speedBetween(u16 f, u16 maxMu)
 {
-    const u16 f = ((level % 10) * 1000) + ML_SPEED_F_BASE_MU;
     const u16 g = maxMu + (f / 10);
     const u16 lo = (f < g) ? f : g;
     const u16 hi = (f < g) ? g : f;
@@ -13,6 +12,22 @@ fix16 Entity_mlSpeed(u16 level, u16 maxMu)
     // milésimas de u/s -> px/frame en fix16: v / 1000 * 0.4 * 64 = v * 16 / 625,
     // redondeado. Sólo corre al crear un enemigo.
     return (fix16)((((u32)v * 16) + 312) / 625);
+}
+
+fix16 Entity_mlSpeed(u16 level, u16 maxMu)
+{
+    const u16 lv = (level < ML_SNAKE_F_TOP_LV) ? level : ML_SNAKE_F_TOP_LV;
+
+    return speedBetween((lv * 1000) + ML_SPEED_F_BASE_MU, maxMu);
+}
+
+fix16 Entity_spiderSpeed(u16 level)
+{
+    const u16 f = (level >= ML_SPIDER_F_TOP_LV)
+                ? ML_SPIDER_F_TOP_MU
+                : (u16)(ML_SPIDER_F_L1_MU + (ML_SPIDER_F_STEP_MU * (level - 1)));
+
+    return speedBetween(f, ML_SPIDER_MAX_MU);
 }
 
 void Entity_mlRandomPos(fix16 *x, fix16 *y)

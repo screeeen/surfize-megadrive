@@ -128,6 +128,7 @@ int main(bool hardReset)
     while (TRUE)
     {
         Game_update();
+        Audio_update();
         // Lo que se ha escrito encima de los agujeros (ver src/hole.c).
         Hole_textUpdate();
 

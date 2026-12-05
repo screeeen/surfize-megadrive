@@ -179,3 +179,11 @@ SCORE (rótulo y cifra), BEST, NEW RECORD! (animado: las letras entran una a una
 - 2026-12-04 (segunda revisión, sustituye a lo anterior sobre las cifras): cifras en blanco y palabras en gris claro (0x0CCC, ~85 % del blanco), en todo el texto: HUD, menú, game over y tienda.
 - 2026-12-04: la caja de la bomba (power-up) pasa de 14 a 28 px (MonsterLite: 14). Vale para recogerla y para el rayo de LASER y MOIRE, que choca con ella.
 - 2026-12-04: el paquete de balas dura 334 frames (6,7 s), el doble que en MonsterLite (167). La moneda no cambia.
+- 2026-12-05: progresión de niveles nueva (sustituye al factor que se duplica de MonsterLite): de L a L+1, min(4 + 3(L−1), 30) bajas; si se cruzan varios umbrales, se suben varios niveles.
+- 2026-12-05: arañas con la velocidad "opción C": f = min(1800 + 650(L−1), 9800), sin la caída cada 10 niveles. Los gusanos no cambian.
+- 2026-12-05: en el splash suena serpentSong (MonsterLite no la usa), a los 4 s, en bucle, en PCM, a la vez que la voz ARENA.
+- 2026-12-05: la canción del splash no se corta al empezar la primera partida: acaba la vuelta en la que va (si aún no había empezado, suena una vez entera), pero morir la para y el game over suena con su música de siempre. Excepción a "sin música en partida".
+- 2026-12-05: tras cada récord (NEW RECORD!), la partida siguiente empieza con serpentSong, una vez; morir la para.
+- 2026-12-05: la música que no va en bucle se funde en sus últimos 3 s (serpentSong tras el splash o un récord, con la cola musSplashTail; musMenu, en la propia muestra).
+- 2026-12-05: el blancazo de los rayos pasa por blanco, rojo y azul seguidos, en orden al azar (el de la bomba sigue blanco).
+- 2026-12-05: dificultad "intermedia" (sustituye a la progresión de este mismo día): de L a L+1, min(⌈0,75 (4 + 3(L−1))⌉, 23) bajas; los gusanos con f = min(L, 9) + 0,8, sin la caída cada 10 niveles. Arañas (opción C) y pausas, sin cambios.

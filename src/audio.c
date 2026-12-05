@@ -154,6 +154,24 @@ static const Sample voice[5] =
 
 static const u16 musicFrames[2] = FR(musMenu);
 
+// La música que toca Audio_menuMusic: la del splash hasta salir de él.
+static bool splashTrack;
+// vtimer en que arranca la del splash (0: no hay ninguna esperando).
+static u32 splashAt;
+
+// Retardo de la música del splash (petición del usuario del 2026-12-05).
+#define SPLASH_DELAY_S      4
+// Salido del splash, la canción acaba la vuelta en la que va (o da una, si
+// aún esperaba) sin que la corten la partida ni el game over (petición del
+// usuario del 2026-12-05); morir sí la para. themeStop es el vtimer en que se para (0: aún no
+// ha arrancado). Muestras por segundo que toca el Z80 en PAL y en NTSC:
+#define PCM_HZ_PAL          13195
+#define PCM_HZ_NTSC         13317
+static bool themeLast;      // ya fuera del splash: es la última vuelta
+static u32  themeStart;     // vtimer en que arrancó (0: no suena)
+static u32  themeStop;
+static bool themeTail;      // ya suena la cola fundida (musSplashTail)
+
 #undef S
 #undef SG
 #undef SL
@@ -296,14 +314,130 @@ void Audio_speech(u16 weaponIndex)
     play(&voice[weaponIndex]);
 }
 
+void Audio_musicTrack(bool splash)
+{
+    splashTrack = splash;
+}
+
+// El primer final de vuelta de la canción posterior a 'elapsed' frames de
+// haber arrancado, un frame antes para que el bucle no vuelva a empezar.
+static u32 themePassEnd(u32 elapsed)
+{
+    const u32 fps = IS_PAL_SYSTEM ? 50 : 60;
+    const u32 hz = IS_PAL_SYSTEM ? PCM_HZ_PAL : PCM_HZ_NTSC;
+    u32 k = 1;
+
+    while (((k * sizeof(musSplash) * fps) / hz) <= elapsed) k++;
+
+    return ((k * sizeof(musSplash) * fps) / hz) - 1;
+}
+
+void Audio_splashMusic(void)
+{
+    splashTrack = TRUE;
+    splashAt = vtimer + (SPLASH_DELAY_S * (IS_PAL_SYSTEM ? 50 : 60));
+}
+
+void Audio_themeOnce(void)
+{
+    splashTrack = TRUE;
+    Audio_menuMusic(TRUE);
+    if (!themeStart) return;            // música apagada
+
+    themeLast = TRUE;
+    themeStop = themeStart + themePassEnd(0);
+}
+
+void Audio_splashLeave(void)
+{
+    if (themeStart) themeStop = themeStart + themePassEnd(vtimer - themeStart);
+    else if (!splashAt) return;         // música apagada: nada que acabar
+
+    themeLast = TRUE;
+}
+
+void Audio_splashEnd(void)
+{
+    if (!themeLast) return;
+
+    themeLast = FALSE;
+    Audio_menuMusic(FALSE);
+}
+
+// La última vuelta no acaba en seco: cuando le queda lo que dura la cola, se
+// cambia el bucle por musSplashTail, que es ese mismo trozo fundido. Si se
+// sale del splash con menos por delante, se entra en la cola a la altura que
+// toque (en múltiplos de 256, que es lo que pide XGM2).
+static void themeFade(void)
+{
+    const u32 fps = IS_PAL_SYSTEM ? 50 : 60;
+    const u32 hz = IS_PAL_SYSTEM ? PCM_HZ_PAL : PCM_HZ_NTSC;
+    const u32 tailF = (sizeof(musSplashTail) * fps) / hz;
+    const u32 left = themeStop - vtimer + 1;
+    u32 skip;
+
+    if (left > tailF) return;
+
+    skip = (((tailF - left) * hz) / fps) & ~255UL;
+    XGM2_playPCMEx(musSplashTail + skip, sizeof(musSplashTail) - skip, SOUND_PCM_CH1,
+                   PRIO_MUSIC, FALSE, FALSE);
+    themeTail = TRUE;
+}
+
+void Audio_update(void)
+{
+    if (themeLast && themeStop && !themeTail && (vtimer < themeStop)) themeFade();
+
+    if (splashAt && (vtimer >= splashAt))
+    {
+        const bool last = themeLast;
+
+        themeLast = FALSE;
+        splashTrack = TRUE;             // el game over puede haber cambiado
+        Audio_menuMusic(TRUE);
+        if (last)
+        {
+            themeLast = TRUE;
+            themeStop = themeStart + themePassEnd(0);
+        }
+    }
+    else if (themeLast && themeStop && (vtimer >= themeStop))
+    {
+        themeLast = FALSE;
+        Audio_menuMusic(FALSE);
+    }
+}
+
 void Audio_menuMusic(bool on)
 {
+    // Mientras la canción del splash da su última vuelta, ni la partida
+    // (Menu_leave) ni el game over (Menu_enter) la tocan. Sólo el
+    // interruptor de la tienda, que apaga g_musicOn, la corta.
+    if (themeLast && g_musicOn) return;
+
+    // Parar, o tocar ya (el interruptor de la tienda), anula la espera.
+    splashAt = 0;
+    themeLast = FALSE;
+    themeStart = 0;
+    themeStop = 0;
+    themeTail = FALSE;
+
     if (on && g_musicOn)
     {
-        // El original la lanza una vez al entrar en el menú, sin bucle. Va
-        // siempre al canal 1, con la prioridad máxima: ningún efecto la corta.
-        XGM2_playPCMEx(musMenu, sizeof(musMenu), SOUND_PCM_CH1, PRIO_MUSIC, FALSE, FALSE);
-        chEnd[SOUND_PCM_CH1] = vtimer + musicFrames[region];
+        // La del game over suena una vez, como en el original; la del splash,
+        // en bucle. Van siempre al canal 1, con la prioridad máxima: ningún
+        // efecto las corta.
+        if (splashTrack)
+        {
+            XGM2_playPCMEx(musSplash, sizeof(musSplash), SOUND_PCM_CH1, PRIO_MUSIC, FALSE, TRUE);
+            chEnd[SOUND_PCM_CH1] = 0xFFFFFFFF;
+            themeStart = vtimer;
+        }
+        else
+        {
+            XGM2_playPCMEx(musMenu, sizeof(musMenu), SOUND_PCM_CH1, PRIO_MUSIC, FALSE, FALSE);
+            chEnd[SOUND_PCM_CH1] = vtimer + musicFrames[region];
+        }
         chPrio[SOUND_PCM_CH1] = PRIO_MUSIC;
         chLate[SOUND_PCM_CH1] = PRIO_MUSIC;
         chBegin[SOUND_PCM_CH1] = vtimer;

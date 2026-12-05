@@ -64,6 +64,8 @@ RATE = 13300
 FADE_IN = 27            # muestras de fundido de entrada: 2 ms a 13300 Hz
 FADE_OUT = 66           # muestras de fundido de salida: 5 ms a 13300 Hz
 PEAK = 16384            # pico tras normalizar, en 16 bits: -6 dBFS (64 de 128)
+MUSIC_PEAK = 29696      # pico de la música: 116 de 128, el de musMenu
+TAIL = 156 * 256        # cola fundida de musSplash: 3 s
 TRIM = 384              # cola: lo que quedaría en +-1 al pasar a 8 bits
 DC_FILTER = {"mlCaralludo"}
 DC_HZ = 20.0
@@ -229,6 +231,39 @@ def main():
                   f"{len(pcm) / RATE:5.2f}s  {what}: {' + '.join(names)} "
                   f"(pico de la suma {peak / 32768:.2f} de la escala, "
                   f"normalizado {20 * math.log10(k):+.1f} dB)")
+
+    # La música del splash (petición del usuario del 2026-12-05). Va en bucle:
+    # sin recortar la cola, que le cambiaría el compás, y completada a
+    # múltiplo de 256, que es lo que pide XGM2 (rescomp rellenaría igual). El
+    # pico, como el de musMenu, no a -6 dBFS (encima sólo suenan la voz ARENA
+    # y los botones).
+    with tempfile.TemporaryDirectory() as tmp:
+        a = os.path.join(tmp, "a.wav")
+        afconvert(os.path.join(ML, "serpentSong.wav"), a, f"LEI16@{RATE}")
+        v = read16(a)
+        k = MUSIC_PEAK / max(abs(x) for x in v)
+        n = len(v)
+        pcm = bytearray(n)
+        for i, x in enumerate(v):
+            x *= k
+            if i < FADE_IN:
+                x = x * i / FADE_IN
+            if i >= n - FADE_OUT:
+                x = x * (n - 1 - i) / FADE_OUT
+            pcm[i] = max(-128, min(127, math.floor(x / 256.0 + 0.5))) + 128
+        pcm += bytes([128]) * (-n % 256)
+        write_wav(os.path.join(OUT, "musSplash.wav"), bytes(pcm), RATE)
+        # Su final fundido, para cuando no sigue en bucle: XGM2 no tiene
+        # volumen por canal, así que src/audio.c cambia a esta cola.
+        tail = pcm[-TAIL:]
+        for i, q in enumerate(tail):
+            g = ((TAIL - 1 - i) / (TAIL - 1)) ** 2
+            tail[i] = math.floor((q - 128) * g + 0.5) + 128
+        write_wav(os.path.join(OUT, "musSplashTail.wav"), bytes(tail), RATE)
+        total += len(pcm) + len(tail)
+        print(f"  musSplash.wav      {len(pcm) / 1024:6.1f} KB  "
+              f"{len(pcm) / RATE:5.2f}s  serpentSong.wav, "
+              f"normalizado {20 * math.log10(k):+.1f} dB")
 
     print(f"\n  total {total / 1024:.0f} KB de PCM")
 

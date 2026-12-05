@@ -50,6 +50,9 @@ void Effect_clearAll(void);
 // oExplosionCruz: la pantalla entera a medio camino del blanco durante 60
 // frames del original (la paleta, ver src/effect.c).
 void Effect_bombFlash(void);
+// El mismo, para el power-up de rayos: blanco, rojo y azul seguidos, en orden
+// al azar.
+void Effect_raysFlash(void);
 void Effect_bombCancel(void);
 
 // El aro de cuando la nave recoge (activa) una nave holo: petición del

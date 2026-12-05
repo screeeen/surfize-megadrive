@@ -52,14 +52,19 @@ typedef struct
 } Entity;
 
 // enemyMov.setSpeed() de MonsterLite (S/enemyMov.cs:41-53), la velocidad de
-// avance:
-//   f = (level % 10) + 0.8;  speed = Random.Range (f, maxSpeed + f / 10)
-// en u/s, que a 50 Hz son x 0.4 px/frame. maxMu es maxSpeed en milésimas
-// (ML_SPIDER_MAX_MU, ML_SNAKE_MAX_MU). Random.Range de float con el mínimo
-// por encima del máximo sortea entre los dos igual, así que se ordenan.
-// El sorteo es en milésimas de u/s; el resultado se redondea al 1/64 de
-// px/frame del fix16 (error de hasta medio paso, ver la auditoría).
+// avance, para los gusanos:
+//   f = level + 0.8;  speed = Random.Range (f, maxSpeed + f / 10)
+// con level topado en ML_SNAKE_F_TOP_LV (MonsterLite usa level % 10, que cae
+// cada 10 niveles: ver inc/arena.h). En u/s, que a 50 Hz son x 0.4 px/frame.
+// maxMu es maxSpeed en milésimas (ML_SNAKE_MAX_MU). Random.Range de float con
+// el mínimo por encima del máximo sortea entre los dos igual, así que se
+// ordenan. El sorteo es en milésimas de u/s; el resultado se redondea al 1/64
+// de px/frame del fix16 (error de hasta medio paso, ver la auditoría).
 fix16 Entity_mlSpeed(u16 level, u16 maxMu);
+
+// La de las arañas (opción C, ver inc/arena.h): el mismo sorteo, con una f
+// que sube con el nivel sin caídas.
+fix16 Entity_spiderSpeed(u16 level);
 
 // globales.getRandomPos(): un punto entre el 10 y el 90 % de la pantalla en
 // cada eje (x 32-287, y 24-215).

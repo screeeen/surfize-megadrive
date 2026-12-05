@@ -219,6 +219,22 @@
 // A px/frame: u/s x 20 / 50 = x 0.4 (FixedUpdate a 50 Hz, 1:1).
 #define ML_SPEED_F_BASE_MU  800                 // el + 0.8
 #define ML_SPIDER_MAX_MU    1000
+// Arañas, opción C (decisión del usuario del 2026-12-05): f no vuelve a bajar
+// cada 10 niveles; sube ML_SPIDER_F_STEP_MU por nivel desde el nivel 1 hasta
+// el tope, que alcanza en el 14.
+#define ML_SPIDER_F_L1_MU   1800
+#define ML_SPIDER_F_STEP_MU 650
+#define ML_SPIDER_F_TOP_MU  9800
+#define ML_SPIDER_F_TOP_LV  14
+// Gusanos (dificultad "intermedia", decisión del usuario del 2026-12-05):
+// f = L + 0.8, sin la caída cada 10 niveles; tope desde el nivel 9.
+#define ML_SNAKE_F_TOP_LV   9
+// Bajas para pasar de L a L+1 (intermedia): los tres cuartos, redondeados
+// hacia arriba, de BASE + INC (L - 1), con tope MAX.
+#define LEVEL_KILLS_BASE    4
+#define LEVEL_KILLS_INC     3
+#define LEVEL_KILLS_MAX     23
+#define LEVEL_KILLS_34(x)   (((3 * (x)) + 3) / 4)
 #define ML_SNAKE_MAX_MU     4000
 // Los gusanos van un 10 % más lentos que en MonsterLite en todos los niveles
 // (decisión del usuario del 2026-11-28): la velocidad sorteada x 9/10,

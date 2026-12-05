@@ -18,7 +18,8 @@
 //   rom_end       la ÚLTIMA dirección del cartucho, no su tamaño. Tiene que
 //                 cuadrar con el ROM de verdad; lo comprueba
 //                 tools/check_header.py en cada build para que no se quede
-//                 atrás cuando el ROM crezca. 0x15FFFF desde la quinta
+//                 atrás cuando el ROM crezca. 0x1BFFFF desde el 2026-12-05
+//                 (la música del splash, 299 KB de PCM); antes 0x15FFFF desde la quinta
 //                 entrega del bloque 12 (1,375 MB: los sonidos de
 //                 MonsterLite, menos los del GML que ya no se usaban, y la
 //                 tabla de tramos de las líneas a las naves holo,
@@ -50,7 +51,7 @@ const ROMHeader rom_header = {
     0x000,
     "J               ",
     0x00000000,
-    0x0015FFFF,
+    0x001BFFFF,
     0xE0FF0000,
     0xE0FFFFFF,
     "  ",

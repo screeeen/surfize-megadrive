@@ -77,7 +77,7 @@ static u16 debugBgPad;
 
 u32   g_score;
 u16   g_level;
-u32   g_factorLevel;
+u32   g_levelNext;
 u16   g_kills;
 u32   g_lastScore;
 u16   g_maxKills;
@@ -460,27 +460,25 @@ static void scoreKills(u16 killed, u16 snakeKills)
     Game_checkWeapons();
 }
 
-// Puntuación a la que se sube de nivel: g_factorLevel * (g_level + 1).
-// Sólo la escriben Game_levelUpgrade y el inicio de partida, que son los
-// únicos que cambian g_level y g_factorLevel.
-static u32 levelNext = 2;
+// Puntos del primer umbral: LEVEL_KILLS_BASE bajas a 1 punto.
+#define LEVEL_FIRST_NEXT    LEVEL_KILLS_34(LEVEL_KILLS_BASE)
 
 bool Game_levelUpgrade(void)
 {
-    // "if (kills / factorLevel > level)": con enteros, kills / f > level es
-    // lo mismo que kills >= f * (level + 1), que evita dividir en cada frame.
-    // La división sólo se hace cuando de verdad sube.
-    //
-    // El umbral f * (level + 1) se guarda en levelNext y sólo se recalcula
-    // cuando cambian level o f: la multiplicación de 32 bits llamaba a
-    // __mulsi3 en cada frame (séptima entrega, docs/PORT_AUDIT_GML.md).
-    if (g_score < levelNext) return FALSE;
+    if (g_score < g_levelNext) return FALSE;
 
-    g_level = (u16)(g_score / g_factorLevel);
-    g_factorLevel <<= 1;
-    levelNext = g_factorLevel * (u32)(g_level + 1);
-    // Bloque 10: los logros de los niveles 5, 10 y 15.
-    Achieve_level(g_level);
+    do
+    {
+        u16 kills;
+
+        g_level++;
+        kills = LEVEL_KILLS_34(LEVEL_KILLS_BASE + (LEVEL_KILLS_INC * (g_level - 1)));
+        if (kills > LEVEL_KILLS_MAX) kills = LEVEL_KILLS_MAX;
+        g_levelNext += (u32)kills * g_level;
+        // Bloque 10: los logros de los niveles 5, 10 y 15.
+        Achieve_level(g_level);
+    }
+    while (g_score >= g_levelNext);
     // globales.showNewLevel = true y ChangeLevelWait: el mensaje de nivel.
     // (setCameraLevelColor no se porta: Q16, ver docs/PORT_AUDIT_GML.md.)
     HUD_levelUp();
@@ -651,6 +649,9 @@ void Game_init(void)
     // Start de gameControl): la voz suena al salir el splash tras el logo, y
     // no al volver del game over (que en MonsterLite no vuelve al menú).
     Audio_sfx(SFX_ML_ARENA);
+    // Y a los 4 s, serpentSong en bucle; al empezar la primera partida acaba
+    // la vuelta (Audio_splashLeave). Petición del usuario del 2026-12-05.
+    Audio_splashMusic();
 }
 
 void Game_start(void)
@@ -693,8 +694,7 @@ void Game_start(void)
     // toGame(): "globales.kills = 0; globales.level = 1; factorLevel = 1"
     g_score = 0;
     g_level = 1;
-    g_factorLevel = 1;
-    levelNext = 2;      // g_factorLevel * (g_level + 1)
+    g_levelNext = LEVEL_FIRST_NEXT;
     g_kills = 0;
     // Munición del arma elegida. En MonsterLite hay un contador por arma
     // (WeaponsController.bullets[5]) que no se reinicia al empezar partida:
@@ -761,6 +761,10 @@ static void tintShipRed(void)
 
 void Game_killPlayer(void)
 {
+    // La canción del splash, si aún sonaba, se para al morir (petición del
+    // usuario del 2026-12-05).
+    Audio_splashEnd();
+
     // La munición que sobra se queda en su arma (Q10, ver Game_start).
     g_ammo[g_weaponIndex] = g_playerBullets;
 
@@ -1286,7 +1290,7 @@ static void playUpdate(u16 pad)
                     Beam_raysDefer();
                     // El blancazo y los rayos que salen del power-up hacia
                     // ninguna parte (petición del usuario del 2026-12-04).
-                    Effect_bombFlash();
+                    Effect_raysFlash();
                     Beam_burstStart(got.x, got.y);
                     // Bloque 10: usar unos rayos.
                     Achieve_unlock(ACH_USE_RAYS);
@@ -1462,8 +1466,25 @@ void Game_update(void)
     // según global.isMenu.
     if (Menu_update(pad, g_state == GAME_SPLASH))
     {
-        Menu_leave();
-        Game_start();
+#if !(PORT_STRESS || PORT_BENCH || PORT_PROF)
+        // El arnés de medida no se lleva la música a la partida.
+        if (g_state == GAME_SPLASH) Audio_splashLeave();
+#endif
+        {
+            // La condición del NEW RECORD! del game over del que se sale;
+            // antes de Game_start, que pone la puntuación a cero.
+            const bool record = (g_state == GAME_MENU) && (g_score > g_bestAtStart);
+
+            Menu_leave();
+            Game_start();
+#if !(PORT_STRESS || PORT_BENCH || PORT_PROF)
+            // Tras un récord, la canción del splash suena en la partida
+            // siguiente (petición del usuario del 2026-12-05).
+            if (record) Audio_themeOnce();
+#else
+            (void)record;
+#endif
+        }
         // En MonsterLite, tocar en el MENU sacude, shake(4), y empieza
         // (S/gameControl.cs:219). Quitado por decisión del usuario del
         // 2026-11-29: la primera partida empieza sin sacudida.

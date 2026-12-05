@@ -161,7 +161,7 @@ static u16  shownBullets;
 static u32  shownScore;
 static u32  shownBest;
 static u16  shownLevel;
-static u32  shownFactor;
+static u32  shownNext;
 static u32  shownCoins;
 static u16  shownCoinsRow;
 
@@ -180,7 +180,7 @@ static bool newDirty;       // NEW ha cambiado y falta pintarlo
 static char levelText[16];  // "NEW LEVEL n", como está puesto
 static u16  bestT;          // frames con récord (el parpadeo de BEST)
 static bool bestHidden;
-static u32  levelShownFactor;
+static u32  levelShownNext;
 
 // " !!!": oleadaT.
 static u8   alertLeft;
@@ -760,15 +760,15 @@ static void drawLevel(void)
     char buf[HUD_COLS + 1];
     u16 t[HUD_RIGHT_W];
     u16 n, i;
-    const u32 up = g_factorLevel * (u32)(g_level + 1);
+    const u32 up = g_levelNext;
 
     n = strCopy(buf, "LEVEL ");
     n += fmtNum(buf + n, g_level);
     for (i = 0; i < n; i++) t[i] = textTile(buf[i]);
     drawRight(gRow(HUD_ROW_LEVEL), HUD_RIGHT_W, t, n);
 
-    // "UPGRADE AT: " es el siguiente umbral, factorLevel * (level + 1), con
-    // el factor ya duplicado (§2.3). Con 5 cifras o más llega a las columnas
+    // "UPGRADE AT: " es el siguiente umbral, g_levelNext.
+    // Con 5 cifras o más llega a las columnas
     // del agujero de arriba (18-23): la fila va encima de los agujeros, sin
     // cortarlos (ver src/hole.c).
     if (gRow(HUD_ROW_UPGRADE) < 0) return;
@@ -830,7 +830,7 @@ static void drawLevelMsg(void)
 {
     char buf[HUD_COLS + 1];
     u16 n;
-    const u32 up = g_factorLevel * (u32)(g_level + 1);
+    const u32 up = g_levelNext;
 
     // "LEVEL n\n<size=16>NEXT UPGRADE: SCORE x!</size>" (S/HUD.cs:241-243),
     // con los valores de ahora: si vuelve a subir con el mensaje puesto,
@@ -846,7 +846,7 @@ static void drawLevelMsg(void)
     Hole_drawTextRow(buf, (HUD_COLS - n) / 2, HUD_ROW_LVMSG + 1);
 
     levelShownLv = g_level;
-    levelShownFactor = g_factorLevel;
+    levelShownNext = g_levelNext;
 }
 
 static void drawAlert(bool on)
@@ -935,7 +935,7 @@ static FORCE_INLINE void drawGroup(void)
     // el dibujo dentro, la función abría un marco de 264 bytes y guardaba 10
     // registros cada frame (medido: 2-3 líneas de VDP por frame en reposo).
     if ((off == shownOff) && staticDrawn && (g_playerBullets == shownBullets)
-        && (g_score == shownScore) && (g_level == shownLevel) && (g_factorLevel == shownFactor))
+        && (g_score == shownScore) && (g_level == shownLevel) && (g_levelNext == shownNext))
         return;
     if ((off == shownOff) && (off <= -HUD_GROUP_ROWS)) return;
 
@@ -968,10 +968,10 @@ static NO_INLINE void drawGroupWork(s16 off)
         drawTopLine(FALSE);
     }
 
-    if ((g_level != shownLevel) || (g_factorLevel != shownFactor))
+    if ((g_level != shownLevel) || (g_levelNext != shownNext))
     {
         shownLevel = g_level;
-        shownFactor = g_factorLevel;
+        shownNext = g_levelNext;
         drawLevel();
     }
 }
@@ -995,7 +995,7 @@ void HUD_init(void)
     shownScore = 0xFFFFFFFFUL;
     shownBest = 0xFFFFFFFFUL;
     shownLevel = 0xFFFF;
-    shownFactor = 0;
+    shownNext = 0;
     shownCoins = 0xFFFFFFFFUL;
 
     arenaOn = holdOn = alertOn = levelOn = FALSE;
@@ -1181,7 +1181,7 @@ void HUD_update(void)
         && (arenaWant == arenaOn) && (holdWant == holdOn)
         && (alertWant == alertOn) && (levelWant == levelOn)
         && (g_playerBullets == shownBullets) && (g_score == shownScore)
-        && (g_level == shownLevel) && (g_factorLevel == shownFactor)
+        && (g_level == shownLevel) && (g_levelNext == shownNext)
         && (achWant == achOn) && !newDirty
         && staticDrawn && ((slideY >> 6) == shownOff))
         return;
@@ -1265,7 +1265,7 @@ static NO_INLINE void updateWork(void)
             Hole_hideTextRow(HUD_ROW_LVMSG + 1);
         }
     }
-    else if (levelOn && ((g_level != levelShownLv) || (g_factorLevel != levelShownFactor)))
+    else if (levelOn && ((g_level != levelShownLv) || (g_levelNext != levelShownNext)))
     {
         drawLevelMsg();
     }

@@ -29,11 +29,12 @@ typedef enum
 // cada baja suma el nivel. Pasa de 65535 dentro del nivel 14, así que u32.
 //   g_score        globales.kills
 //   g_level        globales.level        (empieza en 1)
-//   g_factorLevel  gameControl.factorLevel (empieza en 1, se duplica)
-// El siguiente umbral ("UPGRADE AT" del HUD) es g_factorLevel * (g_level + 1).
+//   g_levelNext    puntuación a la que se sube ("UPGRADE AT" del HUD)
+// La progresión no es la de MonsterLite (factor que se duplica): decisión del
+// usuario del 2026-12-05, ver Game_levelUpgrade.
 extern u32 g_score;
 extern u16 g_level;
-extern u32 g_factorLevel;
+extern u32 g_levelNext;
 
 // Cuenta de BAJAS (global.kills del GML), que no es la puntuación: la siguen
 // usando el desbloqueo de armas por récord (checkWeapon, umbrales del GML) y
@@ -78,13 +79,13 @@ extern u8 g_state;
 void Game_init(void);
 
 // toGame() + startGame() de MonsterLite: limpia enemigos, puntuación 0,
-// nivel 1, factor 1. La nave aparece a los 40 f, el primer gusano a los 90 f
+// nivel 1. La nave aparece a los 40 f, el primer gusano a los 90 f
 // y desde ahí una oleada cada 20 f (ver src/game.c).
 void Game_start(void);
 
-// levelUpgrade() de MonsterLite (S/gameControl.cs:781-795), tal cual:
-//   if (kills / factorLevel > level) { level = kills / factorLevel; factorLevel *= 2; }
-// Puede saltar varios niveles de golpe y el factor se duplica UNA vez.
+// Subida de nivel (decisión del usuario del 2026-12-05): de L a L+1 hacen
+// falta min(ceil(0,75 (4 + 3 (L - 1))), 23) bajas, que a L puntos cada una dan el umbral
+// g_levelNext. De uno en uno: si una bomba cruza varios umbrales, sube varios.
 // Devuelve TRUE si ha subido.
 bool Game_levelUpgrade(void);
 

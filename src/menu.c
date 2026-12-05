@@ -267,6 +267,7 @@ void Menu_enter(void)
     staticDrawn = FALSE;
 
     // menu(): audio_play_sound(menuSong, 1, false)
+    Audio_musicTrack(FALSE);
     Audio_menuMusic(TRUE);
     // NEW RECORD!: gameOverSrc.OnGUI llama a playAwesomeWoman en cada pasada
     // mientras lo dibuja (S/gameOverSrc.cs:257-264), o sea varias veces por

@@ -113,7 +113,7 @@ void Enemy_spawn(void)
             // con rumbo, destino y estado al azar, la velocidad por nivel
             // (maxSpeed 1 [prefab]) y el giro con turningSpeedMax 8 [prefab].
             Entity_spawnML(&enemies[i].e, Hole_x(h), Hole_y(h),
-                           Entity_mlSpeed(g_level, ML_SPIDER_MAX_MU),
+                           Entity_spiderSpeed(g_level),
                            ML_SPIDER_TURN_K_MAX, SPIDER_HP);
             enemies[i].animIndex = 0;
             hide(&enemies[i]);

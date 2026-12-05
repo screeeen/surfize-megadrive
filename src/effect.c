@@ -133,29 +133,71 @@ static u16  bombPal[64];
 static u16  bombTimer;
 static bool discSaved;                      // ver Effect_bombDisc
 
-void Effect_bombFlash(void)
+// El de los rayos pasa por tres colores seguidos, blanco, rojo y azul, un
+// tercio de BOMB_LIFE cada uno y en orden al azar (petición del usuario del
+// 2026-12-05). Los canales van en niveles del VDP (0-7); 8 es "hacia el
+// máximo".
+#define FLASH_STEP  (BOMB_LIFE / 3)
+
+enum { FLASH_WHITE, FLASH_RED, FLASH_BLUE };
+
+// Los seis órdenes posibles.
+static const u8 flashOrders[6][3] =
+{
+    { FLASH_WHITE, FLASH_RED,   FLASH_BLUE  }, { FLASH_WHITE, FLASH_BLUE,  FLASH_RED   },
+    { FLASH_RED,   FLASH_WHITE, FLASH_BLUE  }, { FLASH_RED,   FLASH_BLUE,  FLASH_WHITE },
+    { FLASH_BLUE,  FLASH_WHITE, FLASH_RED   }, { FLASH_BLUE,  FLASH_RED,   FLASH_WHITE },
+};
+
+static const u8 *flashOrder;    // el de los rayos en curso; NULL: la bomba
+
+// La paleta guardada a medio camino del color (tr, tg, tb): 8 o 0 por canal.
+static void flashTint(u16 tr, u16 tg, u16 tb)
 {
     u16 i;
-
-    // Detrás del disco la CRAM aún no está repuesta (va por la cola): la
-    // paleta buena es la que guardó Effect_bombDisc.
-    if ((bombTimer == 0) && !discSaved) PAL_getColors(0, bombSaved, 64);
-    discSaved = FALSE;
 
     for (i = 0; i < 64; i++)
     {
         const u16 c = bombSaved[i];
         // Cada canal (3 bits, en los bits 1-3, 5-7 y 9-11) a medio camino
-        // del 7: (c + 7 + 1) / 2.
-        const u16 r = ((((c >> 1) & 7) + 8) >> 1);
-        const u16 g = ((((c >> 5) & 7) + 8) >> 1);
-        const u16 b = ((((c >> 9) & 7) + 8) >> 1);
+        // del destino: hacia el 7, (c + 7 + 1) / 2; hacia el 0, c / 2.
+        const u16 r = ((((c >> 1) & 7) + tr) >> 1);
+        const u16 g = ((((c >> 5) & 7) + tg) >> 1);
+        const u16 b = ((((c >> 9) & 7) + tb) >> 1);
 
         bombPal[i] = (b << 9) | (g << 5) | (r << 1);
     }
 
     PAL_setColors(0, bombPal, 64, DMA_QUEUE);
+}
+
+static void flashColor(u8 color)
+{
+    if (color == FLASH_RED)       flashTint(8, 0, 0);
+    else if (color == FLASH_BLUE) flashTint(0, 0, 8);
+    else                          flashTint(8, 8, 8);
+}
+
+static void flashStart(const u8 *order)
+{
+    // Detrás del disco la CRAM aún no está repuesta (va por la cola): la
+    // paleta buena es la que guardó Effect_bombDisc.
+    if ((bombTimer == 0) && !discSaved) PAL_getColors(0, bombSaved, 64);
+    discSaved = FALSE;
+
+    flashOrder = order;
+    flashColor(order ? order[0] : FLASH_WHITE);
     bombTimer = BOMB_LIFE;
+}
+
+void Effect_bombFlash(void)
+{
+    flashStart(NULL);
+}
+
+void Effect_raysFlash(void)
+{
+    flashStart(flashOrders[random() % 6]);
 }
 
 // ---------------------------------------------------------------------------
@@ -360,6 +402,11 @@ static void bombUpdate(void)
 {
     if (bombTimer == 0) return;
     if (--bombTimer == 0) PAL_setColors(0, bombSaved, 64, DMA_QUEUE);
+    else if (flashOrder)
+    {
+        if (bombTimer == (BOMB_LIFE - FLASH_STEP))            flashColor(flashOrder[1]);
+        else if (bombTimer == (BOMB_LIFE - (2 * FLASH_STEP))) flashColor(flashOrder[2]);
+    }
 }
 
 static MDSpr *deathSprite;

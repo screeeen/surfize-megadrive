@@ -8,6 +8,8 @@ extern const u8 sfxLaser[6400];
 extern const u8 sfxAranaMorte[55040];
 extern const u8 sfxAranaDust[31232];
 extern const u8 musMenu[340992];
+extern const u8 musSplash[306176];
+extern const u8 musSplashTail[39936];
 extern const u8 spk0[14336];
 extern const u8 spk1[18176];
 extern const u8 spk2[18176];

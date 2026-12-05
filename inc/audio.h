@@ -67,8 +67,22 @@ void Audio_init(void);
 // Un efecto o una voz, con su prioridad (src/audio.c).
 void Audio_sfx(u8 id);
 
+// Elige la música: la del splash (serpentSong, en bucle) o la del game over.
+void Audio_musicTrack(bool splash);
+
 // menu(): audio_play_sound(menuSong, 1, false)
 void Audio_menuMusic(bool on);
+
+// La música del splash, que arranca a los 4 s. Audio_splashLeave al salir
+// hacia la primera partida: la canción acaba su vuelta sin cortarse.
+// Audio_update, una vez por frame siempre.
+void Audio_splashMusic(void);
+void Audio_splashLeave(void);
+// La canción, una vez entera, en la partida que empieza (tras un récord).
+void Audio_themeOnce(void);
+// Al morir: si aún daba esa última vuelta (o ésta), se para.
+void Audio_splashEnd(void);
+void Audio_update(void);
 
 // triggerSpeech(weapon_index) del GML: la voz que anuncia el arma elegida en
 // la tienda.
