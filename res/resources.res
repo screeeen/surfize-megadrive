@@ -84,6 +84,8 @@ TILESET weaponMlTiles "sprite/weapons_ml.png" NONE NONE ROW
 TILESET hudFont    "sprite/hudfont.png" NONE NONE ROW
 # Logo ARENA del menú, desde el arte de MonsterLite: python3 tools/ml_arena_logo.py
 TILESET logoTiles   "sprite/logo.png" NONE NONE ROW
+# Casillas del mapa de la campaña: python3 tools/map_icons.py
+TILESET mapTiles    "sprite/map_icons.png" NONE NONE ROW
 # El doctor del game over (petición del usuario del 2026-12-03), desde
 # res/sprite/doctor.jpeg: python3 tools/ml_doctor.py (que escribe también
 # res/doctor_art.h). 5 cuadros de DOC_USED tiles; sin

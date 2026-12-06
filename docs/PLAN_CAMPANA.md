@@ -89,7 +89,7 @@ Hechas seguidas a petición del usuario, **sin agentes** (ni graficos-md ni veri
 
 - **Fase 3:** Topo y Saltadora como clases de araña (`src/foes.c`): ocupan sus 8 plazas y su hueco de VRAM.
 - **Fase 4:** caja sorpresa (dibujo del power-up réplica) que da por turno HIELO, ESCUDO, IMÁN, MINAS, BUMERÁN y CADENA (`src/gifts.c`). No son armas de la tienda: se suman al disparo normal un rato. Racha: multiplica las monedas hasta x4.
-- **Fase 5:** mapa de 3 x 3, la plaga sale del santuario y avanza un nodo tras cada arena (nivel +3; un refugio tomado pierde la tienda; sin refugios se acaba). FOSO (3 agujeros) y CAUTIVOS (recoger 3 naves holo: una nave más).
+- **Fase 5 (mapa ampliado el 2026-12-06):** rejilla de 6 x 8 = 48 nodos, como el scanner de Solaris (referencia del usuario); se mueve por casillas vecinas con la cruceta; sale del refugio de abajo (fila 7, columna 2) y el santuario está arriba (fila 0, columna 3), oculto hasta limpiar 3 arenas. Mapa en `src/campaign.c` (`layout`): 5 refugios y el resto RUINAS, NIDO, FOSO y CAUTIVOS; el nivel sube de 1 abajo a 7 arriba y la meta y el premio crecen con el nivel (fórmulas en `init()`). La plaga sale del santuario y gana 3 nodos por arena (por cercanía al santuario) (nivel +3; un refugio tomado pierde la tienda; sin refugios se acaba). FOSO (3 agujeros) y CAUTIVOS (recoger 3 naves holo: una nave más).
 - **Fase 6:** santuario oculto hasta limpiar 3 arenas, Reina (sólo vulnerable tras embestir), Nodriza, Escupidora y CADENA.
 
 **Fuera, sin hacer:** coste en monedas por salto, Tejedora, Gusano acorazado, ARPÓN, LANZALLAMAS, SELLO, TURBO, SEÑUELO, agujeros vivos, roce que carga bomba, mejoras a elegir en el refugio, que la Reina abra agujeros, fondo propio del santuario (es un tinte).
@@ -98,9 +98,11 @@ Hechas seguidas a petición del usuario, **sin agentes** (ni graficos-md ni veri
 
 **Comprobado en emulador:** RESET en mitad de una arena vuelve al splash limpio; tras el blancazo de la bomba y tras el HIELO vuelve el color de la arena.
 
-**Flags de prueba** (con `-Wno-unterminated-string-initialization`): `-DCAMPAIGN_TEST_GOAL=n`, `-DCAMPAIGN_TEST_SHIPS=n`, `-DCAMPAIGN_TEST_NODE=n` (0-8), `-DCAMPAIGN_TEST_GOD`, `-DCAMPAIGN_TEST_BOMB`, `-DCAMPAIGN_FORCE_ENEMY=k` (1 Topo, 2 Saltadora, 3 Nodriza, 4 Escupidora), `-DCAMPAIGN_FORCE_GIFT=g` (0-5), `-DFOE_QUEEN_HP=n`; en arcade, `-DARCADE_TEST_GOD`, `-DARCADE_BOX_F=n`, `-DARCADE_SPIT_LEVEL=n`, `-DARCADE_SPIT_EVERY=n`. VRAM: `nextTile` 1436 de 1440, `loadedCount` 112 de 160.
+**Flags de prueba** (con `-Wno-unterminated-string-initialization`): `-DCAMPAIGN_TEST_GOAL=n`, `-DCAMPAIGN_TEST_SHIPS=n`, `-DCAMPAIGN_TEST_NODE=n` (0-47; el santuario es el 3), `-DCAMPAIGN_TEST_GOD`, `-DCAMPAIGN_TEST_BOMB`, `-DCAMPAIGN_FORCE_ENEMY=k` (1 Topo, 2 Saltadora, 3 Nodriza, 4 Escupidora), `-DCAMPAIGN_FORCE_GIFT=g` (0-5), `-DFOE_QUEEN_HP=n`; en arcade, `-DARCADE_TEST_GOD`, `-DARCADE_BOX_F=n`, `-DARCADE_SPIT_LEVEL=n`, `-DARCADE_SPIT_EVERY=n`. VRAM: `nextTile` 1436 de 1440, `loadedCount` 112 de 160.
 
-**Cambios del 2026-12-05 (usuario):** la Escupidora sale en arcade (desde el nivel 3, una de cada 8 arañas, 2 a la vez como mucho) y aguanta 10 golpes; el IMÁN trae volando todas las monedas y paquetes; HIELO, IMÁN, CADENA (balas normales muy rápidas 4 s) y MEGA (cinco zambombazos) salen en arcade con la caja sorpresa cada 15 s; la Escupidora dispara en 8 direcciones. El criterio "el arcade no cambia" cuenta desde estos cambios.
+**Cambios del 2026-12-05 (usuario):** la Escupidora sale en arcade (desde el nivel 3, una de cada 8 arañas, 2 a la vez como mucho) y aguanta 30 golpes; el IMÁN trae volando todas las monedas y paquetes; HIELO, IMÁN, CADENA (balas normales muy rápidas 4 s) y MEGA (cinco zambombazos) salen en arcade con la caja sorpresa cada 15 s; la Escupidora dispara en 8 direcciones. El criterio "el arcade no cambia" cuenta desde estos cambios.
+
+**La campaña vuelve al menú (2026-12-06):** `MENU_CAMPAIGN 1` en `inc/arena.h`; con 0 se oculta el selector MODE (el usuario la había quitado para centrarse en arcade hasta tener el mapa grande).
 
 **MEGA probado y aprobado por el usuario (2026-12-06),** fogonazos incluidos. Para volver a probarlo: `-DGIFT_ONLY_MEGA=1` (todas las cajas lo dan, cada 5 s). Son 2,5 blancazos por segundo: conviene un aviso de fotosensibilidad antes de publicar.
 

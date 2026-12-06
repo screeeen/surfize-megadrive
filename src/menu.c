@@ -57,6 +57,7 @@
 // grande, de la fila 3 a la 27.
 #define ST_ROW_TOP      3
 #define ST_ROW_BOTTOM   27
+#define MAP_ALL_ROWS    (PLAYFIELD_H / 8)   // el azul del mapa llena la pantalla entera
 #define ST_ROW_TITLE    4
 #define ST_ROW_ITEMS    6           // dos filas por arma: nombre y precio, descripción
 #define ST_ROW_COINS    15
@@ -160,6 +161,9 @@ static void mapOpen(void);
 static bool campaignSel;        // modo elegido: FALSE arcade (el de salida)
 static bool inMap;
 static bool mapDirty;
+static bool mapBlue;            // la banda azul y los iconos del mapa están puestos
+static void mapClose(void);
+static void mapPalette(bool on);
 static bool modeDirty;          // la línea MODE del splash o del game over
 
 bool Menu_campaignSelected(void) { return campaignSel; }
@@ -371,6 +375,15 @@ void Menu_leave(void)
     // la partida siguiente. Se vacía ya, y lo que se borra a continuación
     // queda borrado.
     DMA_flushQueue();
+    if (mapBlue)
+    {
+        mapBlue = FALSE;
+        mapPalette(FALSE);
+        VDP_loadTileSet(&logoTiles, logoTileBase, DMA);
+        VDP_loadTileSet(&weaponTiles, weaponTileBase, DMA);
+        bandTop = 0;                // el azul llenaba la pantalla
+        bandBottom = MAP_ALL_ROWS - 1;
+    }
 
     // Fuera el texto del menú, fila a fila y dejando los agujeros que pasan
     // por cada una: una sola escritura por fila, sin un frame en que el
@@ -1036,6 +1049,7 @@ static void storeOpen(void)
     // de borrar el plano (ver Menu_leave). Y los iconos del estante vuelven a
     // su VRAM, que el game over usa para letras.
     DMA_flushQueue();
+    mapClose();
     VDP_loadTileSet(&weaponTiles, weaponTileBase, DMA);
     VDP_loadTileSet(&weaponMlTiles, weaponMlBase, DMA);
 
@@ -1286,15 +1300,19 @@ static bool storeInput(u16 pressed)
 // tienda, con la fuente del sistema. Cruceta: elegir destino; A, C o START:
 // viajar.
 // ---------------------------------------------------------------------------
-static const char *const mapName[CAMP_NODES] =
-    { "REFUGE", "RUINS", "NEST", "RUINS", "PIT", "CAPTIVES", "REFUGE", "NEST", "SANCTUM" };
-#define MAP_COL(n)      (2 + (((n) % 3) * 13))
-#define MAP_ROW(n)      (9 + (((n) / 3) * 4))
-#define MAP_LAST_ROW    (MAP_ROW(8) + 1)
+#define MAP_COL0        2               // 6 casillas de 6 columnas: 36 tiles, con aire a los lados
+#define MAP_ROW0        6               // 2 filas por casilla
+#define MAP_LAST_ROW    (MAP_ROW0 + (CAMP_ROWS * 2))   // la última es la sombra
+// Tiles de map_icons.png (tools/map_icons.py): fondo, las seis líneas de una
+// casilla, la sombra (arriba-derecha, derecha, esquina, abajo-izquierda,
+// abajo) y los iconos.
+#define MAP_EXTRA_TILES 2               // al final del PNG (la marca de plaga), a la VRAM de las armas
+enum { MT_BG, MT_TL, MT_T, MT_TR, MT_BL, MT_B, MT_BR, MT_SRT, MT_SR, MT_SC, MT_SBL, MT_SB, MT_ICON };
 
 static void mapOpen(void)
 {
     s16 r;
+    u16 line[64];
 
     inMap = TRUE;
     inStore = FALSE;
@@ -1305,7 +1323,83 @@ static void mapOpen(void)
     HUD_hideNow();
     for (r = 0; r < (PLAYFIELD_H / 8); r++) Hole_clearTextRow(r);
     VDP_clearTextLine(ROW_MARQUEE);
-    fillBand(ST_ROW_TOP, ST_ROW_BOTTOM);
+    fillBand(0, MAP_ALL_ROWS - 1);
+
+    // Fondo azul del scanner: la banda, con un tile azul liso de la paleta
+    // de los sprites (PAL1), y los iconos en la VRAM del logo, que en el mapa
+    // no se ve (mapClose lo devuelve).
+    if ((mapTiles.numTile - MAP_EXTRA_TILES) > logoTiles.numTile) SYS_die("mapa: no caben los iconos");
+    VDP_loadTileData(mapTiles.tiles, logoTileBase, mapTiles.numTile - MAP_EXTRA_TILES, DMA);
+    VDP_loadTileData(mapTiles.tiles + ((mapTiles.numTile - MAP_EXTRA_TILES) * 8), weaponTileBase, MAP_EXTRA_TILES, DMA);
+    if (!mapBlue) mapPalette(TRUE);
+    mapBlue = TRUE;
+    {
+        u16 c;
+
+        for (r = 0; r < MAP_ALL_ROWS; r++)
+        {
+            const u16 t = logoTileBase + MT_BG;
+
+            for (c = 0; c < planeWidth; c++) line[c] = TILE_ATTR_FULL(PAL1, TRUE, FALSE, FALSE, t);
+            VDP_setTileMapDataRow(BG_B, line, r, 0, planeWidth, CPU);
+        }
+    }
+}
+
+// Colores que el mapa toma prestados mientras está abierto (en el menú no hay
+// sprites de partida a la vista): de PAL1, el 5 azul del fondo, el 8 el
+// mismo más oscuro (las líneas de barrido), el 9 las líneas y el 10 la sombra; PAL2 y PAL3 son copias de PAL1 con el fondo más
+// claro y la línea amarilla (destinos posibles) o verde (la casilla elegida); y el
+// color de fondo, que se ve en los bordes de la pantalla, también azul.
+static void mapPalette(bool on)
+{
+    static u16 saved1[4], saved2[16], saved3[16], backdrop;
+    static const u16 mine[4] = { 0x0822, 0x0612, 0x0C86, 0x0411 };
+    static const u8 idx[4] = { 5, 8, 9, 10 };
+    u16 i;
+
+    if (on)
+    {
+        for (i = 0; i < 4; i++) saved1[i] = PAL_getColor((PAL1 * 16) + idx[i]);
+        for (i = 0; i < 16; i++) { saved2[i] = PAL_getColor((PAL2 * 16) + i); saved3[i] = PAL_getColor((PAL3 * 16) + i); }
+        backdrop = PAL_getColor(0);
+        for (i = 0; i < 4; i++) PAL_setColor((PAL1 * 16) + idx[i], mine[i]);
+        for (i = 0; i < 16; i++)
+        {
+            const u16 c = PAL_getColor((PAL1 * 16) + i);
+
+            PAL_setColor((PAL2 * 16) + i, (i == 5) ? 0x0A44 : (i == 8) ? 0x0833 : (i == 9) ? 0x00EE : c);
+            PAL_setColor((PAL3 * 16) + i, (i == 5) ? 0x0A60 : (i == 8) ? 0x0840 : (i == 9) ? 0x00E4 : c);
+        }
+        PAL_setColor(0, mine[0]);
+    }
+    else
+    {
+        for (i = 0; i < 4; i++) PAL_setColor((PAL1 * 16) + idx[i], saved1[i]);
+        for (i = 0; i < 16; i++) { PAL_setColor((PAL2 * 16) + i, saved2[i]); PAL_setColor((PAL3 * 16) + i, saved3[i]); }
+        PAL_setColor(0, backdrop);
+    }
+}
+
+// Fuera el azul: la banda gris y el logo en su sitio.
+static void mapClose(void)
+{
+    u16 line[64], c;
+    s16 r;
+
+    if (!mapBlue) return;
+    mapBlue = FALSE;
+    mapPalette(FALSE);
+    VDP_loadTileSet(&logoTiles, logoTileBase, DMA);
+    VDP_loadTileSet(&weaponTiles, weaponTileBase, DMA);
+    // El fondo del campo fuera de la banda y la banda gris dentro.
+    bandTop = ST_ROW_TOP;
+    bandBottom = ST_ROW_BOTTOM;
+    Bg_setCover(bandTop, bandBottom);
+    Bg_drawRows(0, ST_ROW_TOP - 1);
+    Bg_drawRows(ST_ROW_BOTTOM + 1, MAP_ALL_ROWS - 1);
+    for (c = 0; c < planeWidth; c++) line[c] = TILE_ATTR_FULL(PAL2, TRUE, FALSE, FALSE, barTile_);
+    for (r = ST_ROW_TOP; r <= ST_ROW_BOTTOM; r++) VDP_setTileMapDataRow(BG_B, line, r, 0, planeWidth, CPU);
 }
 
 void Menu_enterMap(void)
@@ -1319,46 +1413,65 @@ void Menu_enterMap(void)
     mapOpen();
 }
 
-// Una fila del mapa entera, con sus nodos y caminos: una escritura por fila.
-// Los caminos salen de Camp_nodes[].adj.
+// Una fila del mapa, como el scanner de Solaris: casillas de 6 tiles de ancho y
+// 2 de alto con un icono pequeño en el centro y mucho aire alrededor. La
+// elegida lleva el contorno verde (PAL3), los destinos posibles el contorno
+// amarillo y el fondo más claro (PAL2), la arena con plaga un punto rojo y donde
+// estás sale la nave. Detrás del cuadro, una sombra. Una sola
+// escritura de la fila.
+#define MAP_ICON_UNKNOWN    6
+#define MAP_ICON_CLEARED    7
+#define MAP_ICON_SHIP       8
+#define MAP_W               (CAMP_COLS * 6)
+#define MAPT(pal, t)        TILE_ATTR_FULL(pal, TRUE, FALSE, FALSE, logoTileBase + (t))
+#define MAPW(pal, t)        TILE_ATTR_FULL(pal, TRUE, FALSE, FALSE, weaponTileBase + (t))
 static void mapRow(u16 row)
 {
-    char line[COLS + 1];
-    u16 i;
+    u16 tiles[MAP_W + 1];
+    const u16 k = row - MAP_ROW0, r = k / 2, ty = k & 1;
+    u16 c, x, n = 0;
 
-    memset(line, ' ', COLS);
-    line[COLS] = 0;
-
-    for (i = 0; i < CAMP_NODES; i++)
+    if (k == (CAMP_ROWS * 2))
     {
-        const u16 col = MAP_COL(i), top = MAP_ROW(i);
-        const char *name = Camp_visible(i) ? mapName[i] : "?????";
-
-        if ((i % 3) < 2 && (Camp_nodes[i].adj & (1 << (i + 1))) && (row == top))
-        {
-            const u16 from = col + strlen(name) + 1;
-
-            if ((col + 11) >= from) memset(line + from, '-', (col + 12) - from);
-        }
-        if ((i < 6) && (Camp_nodes[i].adj & (1 << (i + 3))) && ((row == top + 2) || (row == top + 3)))
-            line[col + 2] = '|';
-
-        if (row == top)
-        {
-            line[col - 1] = (Camp_selected() == i) ? '>' : ' ';
-            memcpy(line + col, name, strlen(name));
-        }
-        if (row == top + 1)
-        {
-            const char *tag = (Camp_current() == i) ? "(HERE)"
-                            : Camp_cleared(i)       ? "CLEAR"
-                            : (Camp_visible(i) && Camp_infected(i)) ? "PLAGUE" : "";
-
-            memcpy(line + col, tag, strlen(tag));
-        }
+        tiles[n++] = MAPT(PAL1, MT_SBL);
+        for (x = 1; x < MAP_W; x++) tiles[n++] = MAPT(PAL1, MT_SB);
+        tiles[n++] = MAPT(PAL1, MT_SC);
+        VDP_setTileMapDataRow(BG_A, tiles, row, MAP_COL0, n, CPU);
+        return;
     }
 
-    drawLine(line, 0, row, COLS - 1);
+    for (c = 0; c < CAMP_COLS; c++)
+    {
+        const u16 i = (r * CAMP_COLS) + c;
+        const bool vis = Camp_visible(i);
+        const u16 ic = !vis ? MAP_ICON_UNKNOWN : (Camp_current() == i) ? MAP_ICON_SHIP
+                     : Camp_cleared(i) ? MAP_ICON_CLEARED : Camp_nodes[i].type;
+        const u16 base = MT_ICON + (ic * 4) + (ty * 2);
+        const bool sick = vis && !Camp_cleared(i) && Camp_infected(i);
+        const u16 pal = (Camp_selected() == i) ? PAL3 : (vis && Camp_canGo(i)) ? PAL2 : PAL1;
+
+        tiles[n++] = MAPT(pal, ty ? MT_BL : MT_TL);
+        tiles[n++] = sick ? MAPW(pal, ty) : MAPT(pal, ty ? MT_B : MT_T);
+        tiles[n++] = MAPT(pal, base);
+        tiles[n++] = MAPT(pal, base + 1);
+        tiles[n++] = MAPT(pal, ty ? MT_B : MT_T);
+        tiles[n++] = MAPT(pal, ty ? MT_BR : MT_TR);
+    }
+    tiles[n++] = MAPT(PAL1, (k == 0) ? MT_SRT : MT_SR);
+
+    VDP_setTileMapDataRow(BG_A, tiles, row, MAP_COL0, n, CPU);
+}
+
+// Un texto centrado en su fila (la fila entera, para borrar lo anterior).
+static void centerLine(const char *text, u16 row)
+{
+    char line[COLS + 1];
+    const u16 n = strlen(text);
+    u16 i, off = (COLS > n) ? ((COLS - n) / 2) : 0;
+
+    for (i = 0; i < COLS; i++) line[i] = ((i >= off) && (i - off < n)) ? text[i - off] : ' ';
+    line[COLS] = 0;
+    VDP_drawText(line, 0, row);
 }
 
 static void drawMap(void)
@@ -1369,9 +1482,11 @@ static void drawMap(void)
     if (!mapDirty) return;
     mapDirty = FALSE;
 
-    drawLine("CAMPAIGN", (COLS - 8) / 2, ST_ROW_TOP + 1, 8);
-    sprintf(buf, "SHIPS %u   COINS %lu   ", Camp_ships(), g_coins);
-    drawLine(buf, 2, ST_ROW_TOP + 2, COLS - 4);
+    // Como la pantalla del scanner: arriba la cifra, el título, el mapa, el
+    // texto de la casilla y el panel con lo demás.
+    sprintf(buf, "%lu", g_coins);
+    centerLine(buf, 1);
+    centerLine("SCANNER", 3);
 
     // Lo que ha dado la arena de la que se vuelve.
     buf[0] = 0;
@@ -1383,14 +1498,18 @@ static void drawMap(void)
         else if (n->type == CAMP_CAPTIVES) sprintf(buf, "WON: AN EXTRA SHIP");
         else if (n->reward)                sprintf(buf, "WON: %u COINS", n->reward);
     }
-    drawLine(buf, 2, ST_ROW_TOP + 3, COLS - 4);
+    centerLine(buf, 26);
 
-    for (r = MAP_ROW(0); r <= MAP_LAST_ROW; r++) mapRow(r);
+    for (r = MAP_ROW0; r <= MAP_LAST_ROW; r++) mapRow(r);
+
+    sprintf(buf, "SHIPS %u", Camp_ships());
+    drawLine(buf, 2, 27, 12);
+    drawLine("A: GO", 31, 27, 8);
 
     if (Camp_complete() || Camp_lost())
     {
-        drawLine(Camp_complete() ? "CAMPAIGN CLEAR!" : "THE PLAGUE WINS", 12, 22, 16);
-        drawLine("PRESS A", 16, 24, 10);
+        centerLine(Camp_complete() ? "CAMPAIGN CLEAR!" : "THE PLAGUE WINS", 24);
+        centerLine("PRESS A", 25);
         return;
     }
 
@@ -1411,9 +1530,8 @@ static void drawMap(void)
         if (Camp_infected(s) && n->goal && !Camp_cleared(s) && (n->type != CAMP_SANCTUM))
             strcpy(warn, "PLAGUE: HARDER");
     }
-    drawLine(buf, 2, 22, COLS - 4);
-    drawLine(warn, 2, 23, COLS - 4);
-    drawLine("D-PAD: CHOOSE   A: GO", 2, 25, COLS - 4);
+    centerLine(buf, 24);
+    centerLine(warn, 25);
 }
 
 // TRUE: empezar la arena del nodo al que se ha viajado.
@@ -1428,8 +1546,15 @@ static bool mapInput(u16 pressed)
         return FALSE;
     }
 
-    if (pressed & (BUTTON_RIGHT | BUTTON_DOWN)) { Camp_move(1);  mapDirty = TRUE; Audio_sfx(SFX_ML_BTN_SHORT); }
-    if (pressed & (BUTTON_LEFT | BUTTON_UP))    { Camp_move(-1); mapDirty = TRUE; Audio_sfx(SFX_ML_BTN_SHORT); }
+    {
+        const u8 old = Camp_selected();
+
+        if (pressed & BUTTON_UP)    Camp_step(CAMP_UP);
+        if (pressed & BUTTON_DOWN)  Camp_step(CAMP_DOWN);
+        if (pressed & BUTTON_LEFT)  Camp_step(CAMP_LEFT);
+        if (pressed & BUTTON_RIGHT) Camp_step(CAMP_RIGHT);
+        if (Camp_selected() != old) { mapDirty = TRUE; Audio_sfx(SFX_ML_BTN_SHORT); }
+    }
 
     if (!(pressed & (BUTTON_A | BUTTON_START | BUTTON_C))) return FALSE;
 
@@ -1517,11 +1642,11 @@ bool Menu_update(u16 pad, bool firstTime)
         // 2026-12-03); la tienda la conserva.
         drawGameOver();
 
-        if (pressed & (BUTTON_UP | BUTTON_DOWN)) { campaignSel = !campaignSel; modeDirty = TRUE; }
+        if (MENU_CAMPAIGN && (pressed & (BUTTON_UP | BUTTON_DOWN))) { campaignSel = !campaignSel; modeDirty = TRUE; }
         if (modeDirty)
         {
             modeDirty = FALSE;
-            drawLine(MODE_TEXT(), 11, ST_ROW_AUDIO, 14);
+            if (MENU_CAMPAIGN) drawLine(MODE_TEXT(), 11, ST_ROW_AUDIO, 14);
         }
 
         if (pressed & (BUTTON_LEFT | BUTTON_RIGHT)) goChoice ^= 1;
@@ -1560,11 +1685,11 @@ bool Menu_update(u16 pad, bool firstTime)
     }
 
     // Arriba y abajo: ARCADE o CAMPAIGN.
-    if (pressed & (BUTTON_UP | BUTTON_DOWN)) { campaignSel = !campaignSel; modeDirty = TRUE; }
+    if (MENU_CAMPAIGN && (pressed & (BUTTON_UP | BUTTON_DOWN))) { campaignSel = !campaignSel; modeDirty = TRUE; }
     if (modeDirty)
     {
         modeDirty = FALSE;
-        drawRowOverHoles(MODE_TEXT(), 13, ROW_CREDITS + 2);
+        if (MENU_CAMPAIGN) drawRowOverHoles(MODE_TEXT(), 13, ROW_CREDITS + 2);
     }
 
     // Selector de fondo PROVISIONAL (no está en el original, que no tiene

@@ -60,6 +60,7 @@ extern const TileSet weaponTiles;
 extern const TileSet weaponMlTiles;
 extern const TileSet hudFont;
 extern const TileSet logoTiles;
+extern const TileSet mapTiles;
 extern const TileSet doctorTiles;
 extern const Image silogoImage;
 extern const TileSet barTile;

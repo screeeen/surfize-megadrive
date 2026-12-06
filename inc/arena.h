@@ -845,7 +845,7 @@
 #define FOE_HOP_SPEED       FIX16(3)
 #define FOE_MOTHER_HP       40                  // 11 balas finas
 #define FOE_MOTHER_BROOD    3
-#define FOE_SPITTER_HP      36                  // 10 golpes (usuario, 2026-12-05)
+#define FOE_SPITTER_HP      116                 // 30 golpes (usuario, 2026-12-06; 4 cada uno)
 #define FOE_SPIT_NEAR_PX    80
 #define FOE_SPIT_FAR_PX     130
 #define FOE_SPIT_PERIOD_F   140
@@ -889,6 +889,12 @@
 #define GIFT_TICK_F         25                  // un tic o un tac del reloj
 // La caja también sale en ARCADE (usuario, 2026-12-05), sólo con HIELO,
 // IMÁN y CADENA.
+// El modo CAMPAÑA existe pero no se ofrece en el menú (usuario, 2026-12-06:
+// nos centramos en arcade). Con 1 vuelve el selector MODE.
+#ifndef MENU_CAMPAIGN
+#define MENU_CAMPAIGN       1
+#endif
+
 // Para probar el MEGA: con 1, todas las cajas (arcade y campaña) lo dan y
 // salen cada 5 s.
 #ifndef GIFT_ONLY_MEGA

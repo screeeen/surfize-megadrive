@@ -801,12 +801,24 @@ static const u8 castPit[]      = { FOE_MOLE };
 static const u8 castCaptives[] = { 0, 0, 0, FOE_SPITTER, 0, FOE_MOLE };
 static const u8 castSanctum[]  = { 0, FOE_HOPPER, 0, FOE_SPITTER, 0, FOE_MOLE };
 #define CAST(a)     { a, sizeof(a) }
-static const struct { const u8 *list; u16 count; } nodeCast[CAMP_NODES] =
+static const struct { const u8 *list; u16 count; } castOf[] =
 {
-    { NULL, 0 },        CAST(castRuins),    CAST(castNest),
-    CAST(castRuins2),   CAST(castPit),      CAST(castCaptives),
-    { NULL, 0 },        CAST(castNest2),    CAST(castSanctum),
+    { NULL, 0 },            // refugio
+    CAST(castRuins), CAST(castNest), CAST(castPit), CAST(castCaptives), CAST(castSanctum),
+    CAST(castRuins2), CAST(castNest2),
 };
+
+// Cada tipo de arena, con su reparto; las ruinas y el nido cambian de nivel 3
+// y 4 en adelante.
+static u16 castIndex(void)
+{
+    const u16 t = Camp_nodes[Camp_current()].type, lv = Camp_nodes[Camp_current()].level;
+
+    if ((t == CAMP_RUINS) && (lv >= 3)) return 6;
+    if ((t == CAMP_NEST) && (lv >= 4))  return 7;
+
+    return t;
+}
 #endif
 
 static void setCast(void)
@@ -816,7 +828,7 @@ static void setCast(void)
 
     Enemy_setCast(forced, 1);
 #else
-    Enemy_setCast(nodeCast[Camp_current()].list, nodeCast[Camp_current()].count);
+    Enemy_setCast(castOf[castIndex()].list, castOf[castIndex()].count);
 #endif
 }
 
