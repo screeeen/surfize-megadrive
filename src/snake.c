@@ -498,6 +498,24 @@ static void blowUp(SnakeSlot *s)
     Audio_sfx(SFX_ARANAMORTE);
 }
 
+bool Snake_smash(s16 x, s16 y, s16 w, s16 h)
+{
+    u16 i;
+
+    for (i = 0; i < MAX_SNAKES; i++)
+    {
+        const SnakeSlot *s = &snakes[i];
+
+        if (!s->e.active) continue;
+        if (!Coll_circleBox(s->headIX, s->headIY, ML_SNAKE_R2, ML_SNAKE_REACH, x, y, w, h)) continue;
+
+        Snake_killSlot(i);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
 bool Snake_hit(s16 x, s16 y, s16 w, s16 h, bool *killed, bool *body)
 {
     u16 i;

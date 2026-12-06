@@ -49,6 +49,9 @@ static const BgDef bgDefs[BG_COUNT] =
 static const u16 blackPal[16] = { [BEAM_RAY_IDX] = BEAM_RAY_WHITE, [BG_HOLO_IDX] = BG_HOLO_COLOR };
 
 static u16  bgBase;
+// En RAM: va por la cola de DMA, que la lee en el vblank.
+static u16  redPal[16];
+static u16  bgTint;
 static bool bgReady;
 static u16  bgCur;
 static u16  bgWanted;
@@ -138,7 +141,29 @@ void Bg_setCover(s16 top, s16 bottom)
 
 const u16 *Bg_palette(void)
 {
-    return bgDefs[bgCur].pal;
+    return bgTint ? redPal : bgDefs[bgCur].pal;
+}
+
+void Bg_setTint(u16 tint)
+{
+    u16 i;
+
+    if (!bgReady || (tint == bgTint)) return;
+
+    bgTint = tint;
+    for (i = 0; i < 16; i++)
+    {
+        const u16 c = bgDefs[bgCur].pal[i];                // 0x0BGR
+        const u16 r = c & 0x000E, g = (c >> 4) & 0x000E, bl = (c >> 8) & 0x000E;
+        u16 v = c;
+
+        if (tint == BG_TINT_RED)         v = (bl << 8) | (r << 4) | g;
+        else if (tint == BG_TINT_BLUE)   v = (g << 8) | (r << 4) | bl;
+        else if (tint == BG_TINT_PURPLE) v = (g << 8) | (r << 4) | ((g >> 1) & 0x000E);
+
+        redPal[i] = ((i == BEAM_RAY_IDX) || (i == BG_HOLO_IDX)) ? c : v;
+    }
+    PAL_setColors(BG_PAL * 16, Bg_palette(), 16, DMA_QUEUE);
 }
 
 u16 Bg_current(void)

@@ -828,4 +828,85 @@
 //   PAL3  balas, explosiones y power-ups
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Campaña (invención entera, docs/PLAN_CAMPANA.md). Frames de juego, píxeles
+// y píxeles por frame. Sin ajustar jugando.
+// ---------------------------------------------------------------------------
+#define FOE_STEP            (FIX16(1) / 4)      // lo que corren de más
+#define FOE_MOLE_WALK_F     150
+#define FOE_MOLE_UNDER_F    60
+#define FOE_MOLE_WARN_F     45
+#define FOE_MOLE_MIN_PX     56                  // el agujero de salida, a esto
+#define FOE_MOLE_SAFE_PX    24                  // y no sale con la nave a menos
+#define FOE_HOP_WALK_F      110
+#define FOE_HOP_CROUCH_F    28
+#define FOE_HOP_JUMP_F      50
+#define FOE_HOP_REST_F      40
+#define FOE_HOP_SPEED       FIX16(3)
+#define FOE_MOTHER_HP       40                  // 11 balas finas
+#define FOE_MOTHER_BROOD    3
+#define FOE_SPITTER_HP      36                  // 10 golpes (usuario, 2026-12-05)
+#define FOE_SPIT_NEAR_PX    80
+#define FOE_SPIT_FAR_PX     130
+#define FOE_SPIT_PERIOD_F   140
+#define FOE_SPIT_AIM_F      30
+#define FOE_SPIT_SPEED      FIX16(4)            // 200 px/s, como la nave
+#define FOE_SPIT_DIRS       8                   // una bala cada 45 grados
+#define FOE_SPIT_MAX        16                  // balas a la vez: dos andanadas
+#define FOE_SPIT_R2         64                  // la nave la toca a 8 px
+// La Escupidora también sale en ARCADE (invención, usuario, 2026-12-05).
+#ifndef ARCADE_SPIT_LEVEL
+#define ARCADE_SPIT_LEVEL   3                   // desde este nivel
+#endif
+#ifndef ARCADE_SPIT_EVERY
+#define ARCADE_SPIT_EVERY   8                   // una de cada tantas arañas
+#endif
+#define ARCADE_SPIT_MAX     2                   // vivas a la vez
+#ifndef FOE_QUEEN_HP
+#define FOE_QUEEN_HP        160                 // 40 balas finas
+#endif
+#define FOE_QUEEN_CENTER_F  180
+#define FOE_QUEEN_BROOD_F   55
+#define FOE_QUEEN_CROUCH_F  44
+#define FOE_QUEEN_STUN_F    120
+#define FOE_QUEEN_BOMB_DMG  24                  // bomba, rayos, láser y bola
+
+// La caja sorpresa de la campaña: una cada GIFT_BOX_F frames de tiempo
+// corriendo; cada una da el siguiente regalo de la lista (inc/gifts.h).
+#define GIFT_BOX_F          (GIFT_ONLY_MEGA ? 250 : 500)
+#define GIFT_ICE_F          200
+// MEGA: ráfaga de WBLOCK gigantes que lo matan todo de un golpe.
+#define GIFT_MEGA_F         100                 // lo que dura la ráfaga
+#define GIFT_MEGA_EVERY_F   20                  // cinco zambombazos
+#define GIFT_MEGA_MAX       6                   // balas a la vez
+#define GIFT_MEGA_HALF      24                  // media caja: el triple que la ML
+#define GIFT_MEGA_RECOIL    44                  // px de retroceso de la vista
+#define GIFT_MEGA_SPEED     FIX16(16)           // la bala fina, 12
+#define GIFT_MEGA_FREEZE_MS 70                  // el golpe seco de cada disparo
+#define GIFT_MEGA_MUZZLE_PX 22                  // el fogonazo, delante de la nave
+#define GIFT_MEGA_TREMOR_F  14                  // y el temblor que deja
+#define GIFT_MEGA_FLASH_F   4                   // el blancazo: blanco puro y a medias
+#define GIFT_TICK_F         25                  // un tic o un tac del reloj
+// La caja también sale en ARCADE (usuario, 2026-12-05), sólo con HIELO,
+// IMÁN y CADENA.
+// Para probar el MEGA: con 1, todas las cajas (arcade y campaña) lo dan y
+// salen cada 5 s.
+#ifndef GIFT_ONLY_MEGA
+#define GIFT_ONLY_MEGA      0
+#endif
+#ifndef ARCADE_BOX_F
+#define ARCADE_BOX_F        (GIFT_ONLY_MEGA ? 250 : 750)                 // frames de tiempo corriendo
+#endif
+#define GIFT_MINES_F        500
+#define GIFT_BOOM_F         500
+#define GIFT_CHAIN_F        200                 // 4 s de cadencia rápida
+#define GIFT_CHAIN_SHOT_F   2                   // un disparo cada tantos frames
+#define GIFT_SHIELD_SAFE_F  60                  // intocable tras gastarlo
+#define GIFT_MINE_EVERY_F   35
+#define GIFT_MINE_MAX           4
+#define GIFT_MINE_PX        18                  // media caja del estallido
+#define GIFT_BOOM_OUT_F     30
+#define GIFT_BOOM_SPEED     FIX16(4)
+#define GIFT_BOOM_WAIT_F    12
+
 #endif

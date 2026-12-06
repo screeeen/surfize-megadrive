@@ -76,6 +76,11 @@ void Game_checkWeapons(void);
 
 extern u8 g_state;
 
+// Campaña (docs/PLAN_CAMPANA.md): TRUE desde que empieza una arena de campaña
+// hasta la siguiente partida arcade. Sus puntuaciones no cuentan como récord.
+extern bool g_campaignRun;
+bool Game_isRecord(void);
+
 void Game_init(void);
 
 // toGame() + startGame() de MonsterLite: limpia enemigos, puntuación 0,

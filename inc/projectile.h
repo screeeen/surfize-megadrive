@@ -63,6 +63,7 @@ bool Proj_paraAlive(void);
 // FALSE si ya hay ML_HOLO_MAX o el pool está lleno.
 bool Proj_spawnHolo(fix16 x, fix16 y, bool active);
 u16 Proj_holoCount(void);
+u16 Proj_holoInert(void);       // las que esperan a que la nave las recoja
 
 // Bloque 8. El destino de ATTACK sin jugador (enemyMov.move): una nave holo
 // cualquiera, activa o no. FALSE si no hay ninguna.

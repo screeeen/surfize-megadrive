@@ -65,6 +65,12 @@ u16  Bg_current(void);
 // La paleta del fondo puesto (el fogonazo rojo del game over vuelve a ella).
 const u16 *Bg_palette(void);
 
+// Variantes de color del fondo para la campaña: los mismos tiles, con los
+// canales cambiados. El 5 (rayos) y el 15 (holo) no cambian.
+typedef enum { BG_TINT_NONE = 0, BG_TINT_RED, BG_TINT_BLUE, BG_TINT_PURPLE } BgTint;
+// No hace nada si ya está puesto.
+void Bg_setTint(u16 tint);
+
 // Una vez por frame, haya partida o menú.
 void Bg_update(void);
 

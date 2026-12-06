@@ -52,6 +52,8 @@ typedef struct
     u8   lifted;        // paquete recogido: sube y se acaba (bloque 4)
     u8   weapon;        // paquete: arma equipada al aparecer (bulletType)
     u16  life;          // paquete: frames que le quedan (0 = no caduca)
+    u8   pull;          // IMÁN: frame del vuelo hacia la nave (0: quieto)
+    s16  fromX, fromY;  // de dónde salió
     s16  x;             // origen de la instancia
     s16  y;
     fix16 fy;           // paquete que sube: la Y con decimales
@@ -67,6 +69,8 @@ typedef struct
     u8    animAcc;      // 12 frames de animación por cada 50 de juego
     u16   life;
     u16   value;
+    u8    pull;         // como en Pickup
+    s16   fromX, fromY;
     fix16 x;
     fix16 y;
     MDSpr *sprite;
@@ -117,9 +121,19 @@ static void placeCoin(CoinItem *c)
     sprSetLook(c->sprite, &coinLook[c->frame]);   // sprAnimFrame(0, frame) + sprTile
 }
 
+#define BOX_TILES   4           // el icono de la caja, 2x2
+
+// Dónde va el sprite. La caja es un icono de 16x16 que da saltitos al compás
+// del latido de los demás.
+static void powPos(const Pickup *p)
+{
+    if (p->type == POW_REPLICA) sprPos(p->sprite, p->x - 8, p->y - 8 - p->frame);
+    else sprPos(p->sprite, p->x + POW_SPR_OFF, p->y + POW_SPR_OFF);
+}
+
 static void place(Pickup *p)
 {
-    sprPos(p->sprite, p->x + POW_SPR_OFF, p->y + POW_SPR_OFF);
+    powPos(p);
     sprSetLook(p->sprite, &groundLook[p->type][p->frame]);   // sprAnimFrame + sprTile
 }
 
@@ -153,6 +167,20 @@ void Pow_initAll(void)
         sprLookInit(&groundLook[t][f], &groundSprite, animOf[t], (f < n) ? f : 0,
                     groundTile[t][f]);
     }
+    // La caja: un sprite de 2x2 sobre los tiles del primer frame de la
+    // réplica (que no sale nunca), donde Pow_setBoxIcon sube el icono.
+    for (i = 0; i < GROUND_FRAMES; i++)
+    {
+        SprLook *l = &groundLook[POW_REPLICA][i];
+
+        l->parts = 0;
+        l->single = TRUE;
+        l->sizeLink = (u16)SPRITE_SIZE(2, 2) << 8;
+        l->tile = groundTile[POW_REPLICA][0];
+    }
+    if (groundSprite.animations[animOf[POW_REPLICA]]->frames[0]->tileset->numTile < BOX_TILES)
+        SYS_die("caja: no cabe el icono");
+
     for (i = 0; i < ML_COIN_FRAMES; i++)
         sprLookInit(&coinLook[i], &coinSprite, 0, i, coinTile[i]);
 
@@ -270,7 +298,7 @@ void Pow_updateAll(void)
 
         for (i = 0; i < powTop; i++)
             if (pows[i].alive)
-                sprPos(pows[i].sprite, pows[i].x + POW_SPR_OFF, pows[i].y + POW_SPR_OFF);
+                powPos(&pows[i]);
     }
 
     if (++pulseTick < POW_PULSE_EVERY) return;
@@ -284,7 +312,14 @@ void Pow_updateAll(void)
 
         if (++p->frame >= GROUND_FRAMES) p->frame = 0;
         sprSetLook(p->sprite, &groundLook[p->type][p->frame]);   // sprAnimFrame + sprTile
+        if (p->type == POW_REPLICA) powPos(p);
     }
+}
+
+void Pow_setBoxIcon(u16 icon)
+{
+    VDP_loadTileData(giftIcons.tiles + (icon * BOX_TILES * 8), groundTile[POW_REPLICA][0],
+                     BOX_TILES, DMA_QUEUE);
 }
 
 u16 Pow_count(u8 type)
@@ -310,6 +345,7 @@ static void spawn(u8 type, fix16 x, fix16 y)
         pows[i].y = F2I(y);
         pows[i].fy = FIX16(pows[i].y);
         pows[i].lifted = 0;
+        pows[i].pull = 0;
         pows[i].weapon = (u8)g_weaponIndex;
         // El paquete de MonsterLite caduca; la bomba y los rayos, no. Nada
         // de MonsterLite mira los agujeros.
@@ -338,6 +374,7 @@ static void spawnCoin(fix16 x, fix16 y)
         c->alive = TRUE;
         if (coinTop <= i) coinTop = i + 1;
         c->flying = 0;
+        c->pull = 0;
         c->frame = 0;
         c->animAcc = 0;
         c->life = ML_ITEM_LIFE_F;
@@ -351,6 +388,98 @@ static void spawnCoin(fix16 x, fix16 y)
         placeCoin(c);
         return;
     }
+}
+
+// Frames del vuelo del IMÁN.
+#define PULL_F      16
+
+static u16 pulling;         // objetos en vuelo: casi siempre ninguno
+
+void Pow_magnetStart(void)
+{
+    u16 i;
+
+    pulling = 0;
+    for (i = 0; i < coinTop; i++)
+    {
+        CoinItem *c = &coins[i];
+
+        if (!c->alive || c->flying) continue;
+        c->pull = 1;
+        c->fromX = F2I(c->x);
+        c->fromY = F2I(c->y);
+        pulling++;
+    }
+
+    for (i = 0; i < powTop; i++)
+    {
+        Pickup *p = &pows[i];
+
+        if (!p->alive || p->lifted || (p->type != POW_PACK)) continue;
+        p->pull = 1;
+        p->fromX = p->x;
+        p->fromY = p->y;
+        pulling++;
+    }
+}
+
+// De 'from' a 'to' en el frame t: smoothstep, 3t^2 - 2t^3, en 256avos.
+static s16 eased(s16 from, s16 to, u16 t)
+{
+    const u16 e = (u16)((t * t * ((3 * PULL_F) - (2 * t))) / ((PULL_F * PULL_F * PULL_F) / 256));
+
+    return from + (s16)(((s32)(to - from) * e) >> 8);
+}
+
+u16 Pow_magnetStep(s16 x, s16 y, u16 *ammo)
+{
+    u16 i, value = 0, left = 0;
+
+    *ammo = 0;
+    if (!pulling) return 0;
+
+    for (i = 0; i < coinTop; i++)
+    {
+        CoinItem *c = &coins[i];
+
+        // La que ya ha tocado la nave por su cuenta (Pow_collect) vuela sola.
+        if (!c->alive || !c->pull) continue;
+        if (c->flying) { c->pull = 0; continue; }
+
+        c->x = FIX16(eased(c->fromX, x, c->pull));
+        c->y = FIX16(eased(c->fromY, y, c->pull));
+        c->life = ML_ITEM_LIFE_F;
+        placeCoin(c);
+        if (++c->pull <= PULL_F) { left++; continue; }
+
+        c->pull = 0;
+        c->flying = 1;
+        value += c->value;
+    }
+
+    for (i = 0; i < powTop; i++)
+    {
+        Pickup *p = &pows[i];
+
+        if (!p->alive || !p->pull) continue;
+        if (p->lifted) { p->pull = 0; continue; }
+
+        p->x = eased(p->fromX, x, p->pull);
+        p->y = eased(p->fromY, y, p->pull);
+        p->fy = FIX16(p->y);
+        p->life = ML_PACK_LIFE_F;
+        place(p);
+        if (++p->pull <= PULL_F) { left++; continue; }
+
+        // Como cogido a mano: sube y se acaba.
+        p->pull = 0;
+        p->lifted = 1;
+        if (p->life > ML_ITEM_LIFE_F) p->life = ML_ITEM_LIFE_F;
+        *ammo += Pow_packAmmo(p->weapon);
+    }
+
+    pulling = left;
+    return value;
 }
 
 void Pow_drop(fix16 x, fix16 y, bool packOnly)

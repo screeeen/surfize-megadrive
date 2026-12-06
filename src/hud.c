@@ -689,7 +689,7 @@ static void drawBest(void)
 {
     char buf[12];
     u16 t[HUD_RIGHT_W];
-    const u32 v = (g_score > g_bestAtStart) ? g_score : g_bestAtStart;
+    const u32 v = Game_isRecord() ? g_score : g_bestAtStart;
     u16 n = 0, i;
 
     if (!bestHidden)
@@ -713,12 +713,12 @@ static void bestTick(void)
 {
     bool hidden = FALSE;
 
-    if (g_score > g_bestAtStart) hidden = (++bestT / BEST_BLINK) & 1;
+    if (Game_isRecord()) hidden = (++bestT / BEST_BLINK) & 1;
     else                         bestT = 0;
 
     if (!staticDrawn || (gRow(HUD_ROW_BEST) < 0)) { bestHidden = hidden; return; }
 
-    if ((hidden != bestHidden) || ((g_score > g_bestAtStart) && (g_score != shownBest)))
+    if ((hidden != bestHidden) || ((Game_isRecord()) && (g_score != shownBest)))
     {
         bestHidden = hidden;
         drawBest();

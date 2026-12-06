@@ -48,6 +48,12 @@ void Hole_setActive(u16 i, bool active);
 // repintar un agujero se los comería. Hole_draw pinta el estado al volver.
 void Hole_holdDraw(bool hold);
 
+// Campaña (el FOSO): un bit por agujero abierto. Los cerrados no se dibujan,
+// no paren nada ni tapan el láser. HOLE_ALL en arcade.
+#define HOLE_ALL    ((1 << HOLE_COUNT) - 1)
+void Hole_setOpen(u16 mask);
+bool Hole_isOpen(u16 i);
+
 // Centro del agujero i, en píxeles de pantalla (fix16).
 fix16 Hole_x(u16 i);
 fix16 Hole_y(u16 i);

@@ -143,6 +143,10 @@ static const Sample samples[SFX_COUNT] =
     [SFX_ML_DING]      = S(mlDing,        PRIO_DING),
     [SFX_ML_BTN_SHORT] = S(mlBtnShort,    PRIO_PICKUP),
     [SFX_ML_BTN_LONG]  = S(mlBtnLong,     PRIO_PICKUP),
+    // El tic-tac del HIELO: 35 ms, por encima de disparos e impactos.
+    [SFX_ICE_TICK]     = S(iceTick,       PRIO_PICKUP),
+    [SFX_ICE_TOCK]     = S(iceTock,       PRIO_PICKUP),
+    [SFX_MEGA_BOOM]    = S(megaBoom,      PRIO_VOICE),
 };
 
 // Las voces de arma de la tienda (triggerSpeech del GML)

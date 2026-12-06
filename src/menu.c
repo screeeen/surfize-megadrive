@@ -6,6 +6,7 @@
 #include "vramspr.h"
 #include "hole.h"
 #include "audio.h"
+#include "campaign.h"
 #include "hud.h"
 #include "weapon.h"
 #include "achieve.h"
@@ -154,6 +155,16 @@ static s16  bandTop = -1;   // filas del plano B que ha pisado la banda
 static s16  bandBottom = -1;
 
 static void loadDoctor(void);
+static void mapOpen(void);
+
+static bool campaignSel;        // modo elegido: FALSE arcade (el de salida)
+static bool inMap;
+static bool mapDirty;
+static bool modeDirty;          // la línea MODE del splash o del game over
+
+bool Menu_campaignSelected(void) { return campaignSel; }
+
+#define MODE_TEXT()     (campaignSel ? "MODE: CAMPAIGN" : "MODE: ARCADE  ")
 
 static void clearArea(void)
 {
@@ -242,6 +253,8 @@ void Menu_init(void)
     marqueeDirty = TRUE;
     prevPad = 0;
     inMenu = FALSE;
+    inMap = FALSE;
+    modeDirty = TRUE;
     staticDrawn = FALSE;
     shownWeapon = 0xFFFF;
     shownBar = -1;
@@ -264,6 +277,8 @@ void Menu_enter(void)
     inMenu = TRUE;
     inStore = FALSE;
     inAch = FALSE;
+    inMap = FALSE;
+    modeDirty = TRUE;
     staticDrawn = FALSE;
 
     // menu(): audio_play_sound(menuSong, 1, false)
@@ -273,7 +288,7 @@ void Menu_enter(void)
     // mientras lo dibuja (S/gameOverSrc.cs:257-264), o sea varias veces por
     // frame, superpuestas, todo el game over. Con 3 canales eso es un canal
     // reiniciando la voz cada frame (no se oiría): suena una vez, al entrar.
-    if (g_score > g_bestAtStart) Audio_sfx(SFX_ML_AWESOME);
+    if (Game_isRecord()) Audio_sfx(SFX_ML_AWESOME);
     shownWeapon = 0xFFFF;
     shownBar = -1;
 
@@ -339,6 +354,8 @@ void Menu_leave(void)
     inMenu = FALSE;
     inStore = FALSE;
     inAch = FALSE;
+    inMap = FALSE;
+    modeDirty = TRUE;
     staticDrawn = FALSE;
 
     // Si el fogonazo rojo no había acabado, el fondo vuelve a su paleta.
@@ -950,7 +967,7 @@ static void drawGameOver(void)
     }
 
     drawDoctor();
-    if (g_score > g_bestAtStart)
+    if (Game_isRecord())
     {
         drawRecord();
         blinkBest();
@@ -1084,7 +1101,9 @@ static void drawStore(void)
     sprintf(buf, "%cMUSIC %s", (stItem == ST_ITEM_MUSIC) ? '>' : ' ', g_musicOn ? "ON " : "OFF");
     drawLine(buf, ST_COL_MUSIC - 1, ST_ROW_AUDIO, 12);
 
-    drawLine((stItem == ST_ITEM_PLAY) ? ">PLAY" : " PLAY", (COLS - 5) / 2, ST_ROW_PLAY, 5);
+    // En el refugio de la campaña, la salida es volver al mapa.
+    if (Camp_active()) drawLine((stItem == ST_ITEM_PLAY) ? ">MAP " : " MAP ", (COLS - 5) / 2, ST_ROW_PLAY, 5);
+    else drawLine((stItem == ST_ITEM_PLAY) ? ">PLAY" : " PLAY", (COLS - 5) / 2, ST_ROW_PLAY, 5);
 }
 
 // ---------------------------------------------------------------------------
@@ -1257,7 +1276,176 @@ static bool storeInput(u16 pressed)
 
     if (stItem != ST_ITEM_PLAY) return FALSE;
 
+    if (Camp_active()) { mapOpen(); return FALSE; }
+
     return TRUE;
+}
+
+// ---------------------------------------------------------------------------
+// El mapa de la campaña (invención, docs/PLAN_CAMPANA.md): en la banda de la
+// tienda, con la fuente del sistema. Cruceta: elegir destino; A, C o START:
+// viajar.
+// ---------------------------------------------------------------------------
+static const char *const mapName[CAMP_NODES] =
+    { "REFUGE", "RUINS", "NEST", "RUINS", "PIT", "CAPTIVES", "REFUGE", "NEST", "SANCTUM" };
+#define MAP_COL(n)      (2 + (((n) % 3) * 13))
+#define MAP_ROW(n)      (9 + (((n) / 3) * 4))
+#define MAP_LAST_ROW    (MAP_ROW(8) + 1)
+
+static void mapOpen(void)
+{
+    s16 r;
+
+    inMap = TRUE;
+    inStore = FALSE;
+    inAch = FALSE;
+    mapDirty = TRUE;
+
+    DMA_flushQueue();
+    HUD_hideNow();
+    for (r = 0; r < (PLAYFIELD_H / 8); r++) Hole_clearTextRow(r);
+    VDP_clearTextLine(ROW_MARQUEE);
+    fillBand(ST_ROW_TOP, ST_ROW_BOTTOM);
+}
+
+void Menu_enterMap(void)
+{
+    prevPad = JOY_readJoypad(JOY_1);
+    inMenu = TRUE;
+    staticDrawn = FALSE;
+    clearArea();
+    setMenuScrollMode(TRUE);
+    Hole_holdDraw(TRUE);
+    mapOpen();
+}
+
+// Una fila del mapa entera, con sus nodos y caminos: una escritura por fila.
+// Los caminos salen de Camp_nodes[].adj.
+static void mapRow(u16 row)
+{
+    char line[COLS + 1];
+    u16 i;
+
+    memset(line, ' ', COLS);
+    line[COLS] = 0;
+
+    for (i = 0; i < CAMP_NODES; i++)
+    {
+        const u16 col = MAP_COL(i), top = MAP_ROW(i);
+        const char *name = Camp_visible(i) ? mapName[i] : "?????";
+
+        if ((i % 3) < 2 && (Camp_nodes[i].adj & (1 << (i + 1))) && (row == top))
+        {
+            const u16 from = col + strlen(name) + 1;
+
+            if ((col + 11) >= from) memset(line + from, '-', (col + 12) - from);
+        }
+        if ((i < 6) && (Camp_nodes[i].adj & (1 << (i + 3))) && ((row == top + 2) || (row == top + 3)))
+            line[col + 2] = '|';
+
+        if (row == top)
+        {
+            line[col - 1] = (Camp_selected() == i) ? '>' : ' ';
+            memcpy(line + col, name, strlen(name));
+        }
+        if (row == top + 1)
+        {
+            const char *tag = (Camp_current() == i) ? "(HERE)"
+                            : Camp_cleared(i)       ? "CLEAR"
+                            : (Camp_visible(i) && Camp_infected(i)) ? "PLAGUE" : "";
+
+            memcpy(line + col, tag, strlen(tag));
+        }
+    }
+
+    drawLine(line, 0, row, COLS - 1);
+}
+
+static void drawMap(void)
+{
+    char buf[COLS + 8], warn[COLS + 1];
+    u16 r;
+
+    if (!mapDirty) return;
+    mapDirty = FALSE;
+
+    drawLine("CAMPAIGN", (COLS - 8) / 2, ST_ROW_TOP + 1, 8);
+    sprintf(buf, "SHIPS %u   COINS %lu   ", Camp_ships(), g_coins);
+    drawLine(buf, 2, ST_ROW_TOP + 2, COLS - 4);
+
+    // Lo que ha dado la arena de la que se vuelve.
+    buf[0] = 0;
+    if (Camp_lastWin() != CAMP_NONE)
+    {
+        const CampNode *n = &Camp_nodes[Camp_lastWin()];
+
+        if (n->type == CAMP_NEST)          sprintf(buf, "WON: %u AMMO", n->reward * Pow_packAmmo(g_weaponIndex));
+        else if (n->type == CAMP_CAPTIVES) sprintf(buf, "WON: AN EXTRA SHIP");
+        else if (n->reward)                sprintf(buf, "WON: %u COINS", n->reward);
+    }
+    drawLine(buf, 2, ST_ROW_TOP + 3, COLS - 4);
+
+    for (r = MAP_ROW(0); r <= MAP_LAST_ROW; r++) mapRow(r);
+
+    if (Camp_complete() || Camp_lost())
+    {
+        drawLine(Camp_complete() ? "CAMPAIGN CLEAR!" : "THE PLAGUE WINS", 12, 22, 16);
+        drawLine("PRESS A", 16, 24, 10);
+        return;
+    }
+
+    warn[0] = 0;
+    {
+        const u8 s = Camp_selected();
+        const CampNode *n = &Camp_nodes[s];
+
+        if (n->type == CAMP_REFUGE)
+            strcpy(buf, Camp_infected(s) ? "REFUGE LOST: NO SHOP" : "SHOP AND REST");
+        else if (Camp_cleared(s))           strcpy(buf, "ARENA ALREADY CLEAR");
+        else if (n->type == CAMP_NEST)      sprintf(buf, "SURVIVE %u S: %u AMMO PACKS", n->goal, n->reward);
+        else if (n->type == CAMP_PIT)       sprintf(buf, "SNAKES, KILL %u: %u COINS", n->goal, n->reward);
+        else if (n->type == CAMP_CAPTIVES)  sprintf(buf, "RESCUE %u HOLOS: EXTRA SHIP", n->goal);
+        else if (n->type == CAMP_SANCTUM)   strcpy(buf, "KILL THE QUEEN");
+        else                                sprintf(buf, "KILL %u: %u COINS", n->goal, n->reward);
+
+        if (Camp_infected(s) && n->goal && !Camp_cleared(s) && (n->type != CAMP_SANCTUM))
+            strcpy(warn, "PLAGUE: HARDER");
+    }
+    drawLine(buf, 2, 22, COLS - 4);
+    drawLine(warn, 2, 23, COLS - 4);
+    drawLine("D-PAD: CHOOSE   A: GO", 2, 25, COLS - 4);
+}
+
+// TRUE: empezar la arena del nodo al que se ha viajado.
+static bool mapInput(u16 pressed)
+{
+    if (Camp_complete() || Camp_lost())
+    {
+        if (!(pressed & (BUTTON_A | BUTTON_START | BUTTON_C))) return FALSE;
+        Camp_stop();
+        Menu_leave();
+        Menu_enter();
+        return FALSE;
+    }
+
+    if (pressed & (BUTTON_RIGHT | BUTTON_DOWN)) { Camp_move(1);  mapDirty = TRUE; Audio_sfx(SFX_ML_BTN_SHORT); }
+    if (pressed & (BUTTON_LEFT | BUTTON_UP))    { Camp_move(-1); mapDirty = TRUE; Audio_sfx(SFX_ML_BTN_SHORT); }
+
+    if (!(pressed & (BUTTON_A | BUTTON_START | BUTTON_C))) return FALSE;
+
+    Audio_sfx(SFX_ML_BTN_LONG);
+    mapDirty = TRUE;
+    {
+        const u8 type = Camp_travel();
+
+        if (type == CAMP_REFUGE)
+        {
+            if (Camp_shopOpen()) { inMap = FALSE; storeOpen(); }
+            return FALSE;
+        }
+    }
+
+    return !Camp_cleared(Camp_current());
 }
 
 bool Menu_update(u16 pad, bool firstTime)
@@ -1266,6 +1454,12 @@ bool Menu_update(u16 pad, bool firstTime)
 
     prevPad = pad;
     (void)firstTime;
+
+    if (inMap)
+    {
+        drawMap();
+        return mapInput(pressed);
+    }
 
     if (inStore && inAch)
     {
@@ -1323,6 +1517,13 @@ bool Menu_update(u16 pad, bool firstTime)
         // 2026-12-03); la tienda la conserva.
         drawGameOver();
 
+        if (pressed & (BUTTON_UP | BUTTON_DOWN)) { campaignSel = !campaignSel; modeDirty = TRUE; }
+        if (modeDirty)
+        {
+            modeDirty = FALSE;
+            drawLine(MODE_TEXT(), 11, ST_ROW_AUDIO, 14);
+        }
+
         if (pressed & (BUTTON_LEFT | BUTTON_RIGHT)) goChoice ^= 1;
 
         if (pressed & (BUTTON_A | BUTTON_START | BUTTON_C))
@@ -1356,6 +1557,14 @@ bool Menu_update(u16 pad, bool firstTime)
             if (on) drawRowOverHoles("PRESS START", (LOGO_CX - 44 + 4) / 8, ROW_CREDITS);
             else    Hole_clearTextRow(ROW_CREDITS);
         }
+    }
+
+    // Arriba y abajo: ARCADE o CAMPAIGN.
+    if (pressed & (BUTTON_UP | BUTTON_DOWN)) { campaignSel = !campaignSel; modeDirty = TRUE; }
+    if (modeDirty)
+    {
+        modeDirty = FALSE;
+        drawRowOverHoles(MODE_TEXT(), 13, ROW_CREDITS + 2);
     }
 
     // Selector de fondo PROVISIONAL (no está en el original, que no tiene

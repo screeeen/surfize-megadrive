@@ -312,6 +312,8 @@ u16 Proj_holoCount(void)
     return holoN;
 }
 
+u16 Proj_holoInert(void) { return holoInert; }
+
 bool Proj_spawnHolo(fix16 x, fix16 y, bool active)
 {
     s16 i;
@@ -799,7 +801,8 @@ static u16 castRay(u16 *snakeKills)
     {
         fix16 x, y;
 
-        Enemy_killLive(spider, &x, &y);
+        // La Nodriza y la Reina (campaña) aguantan: el rayo se gasta.
+        if (!Enemy_killLive(spider, &x, &y)) { rayLife = 0; return 0; }
         // RaycastScr.OnExplosion sólo crea la explosión: sin sonido.
         Effect_spawnQuiet(x, y);
         Debris_burst(x, y);

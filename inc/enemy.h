@@ -88,8 +88,13 @@ bool Enemy_hitCircle(s16 cx, s16 cy, s16 r2, s16 reach, bool *killed);
 s32 Enemy_rayFirst(s16 ox, s16 oy, fix16 c, fix16 s, u16 *which);
 
 // Mata sin mirar el hp (el rayo destruye la araña) y devuelve su posición
-// (x e y pueden ser NULL).
-void Enemy_killLive(u16 n, fix16 *x, fix16 *y);
+// (x e y pueden ser NULL). FALSE si aguanta (Nodriza, Reina y Escupidora).
+bool Enemy_killLive(u16 n, fix16 *x, fix16 *y);
+
+// La bala del MEGA: mata de un golpe todo lo que toque su caja (con su
+// explosión y su premio) y devuelve cuántas. La Reina no: sólo recibe lo de
+// una bomba, y una vez por bala (*queenHit).
+u16 Enemy_smash(s16 x, s16 y, s16 w, s16 h, bool *queenHit);
 
 // oBombaExp: hace daño a todo lo que solape su caja. Devuelve cuántas
 // arañas ha matado.
@@ -115,5 +120,14 @@ u16 Enemy_explodeAll(void);
 bool Enemy_slotPos(u16 slot, s16 *x, s16 *y);
 
 u16 Enemy_countAlive(void);
+
+// ---------------------------------------------------------------------------
+// Campaña (inc/foes.h). En arcade el reparto está vacío y todo son arañas.
+// ---------------------------------------------------------------------------
+// De qué clase sale cada araña de Enemy_spawn: cast[0], cast[1]... y vuelta.
+void Enemy_setCast(const u8 *cast, u16 count);
+void Enemy_spawnQueen(void);
+bool Enemy_queenDead(void);
+u16  Enemy_queenHp(void);
 
 #endif

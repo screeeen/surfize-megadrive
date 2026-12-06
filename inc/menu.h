@@ -42,4 +42,9 @@ void Menu_enter(void);
 
 void Menu_leave(void);
 
+// Campaña: el modo elegido en el splash y en el game over (arriba/abajo), y
+// la pantalla del mapa, que es otra pantalla del menú.
+bool Menu_campaignSelected(void);
+void Menu_enterMap(void);
+
 #endif

@@ -146,6 +146,24 @@ WAV mlBtnShort    "sound/mlBtnShort.wav"    XGM2
 WAV mlBtnLong     "sound/mlBtnLong.wav"     XGM2
 WAV mlBombMix     "sound/mlBombMix.wav"     XGM2
 WAV mlRaysMix     "sound/mlRaysMix.wav"     XGM2
+# El tic-tac del HIELO, sintetizado: python3 tools/ice_tick.py
+WAV iceTick       "sound/iceTick.wav"       XGM2
+WAV iceTock       "sound/iceTock.wav"       XGM2
+# El zambombazo del MEGA, sintetizado: python3 tools/mega_boom.py
+WAV megaBoom      "sound/megaBoom.wav"      XGM2
 # La fuente de texto: sFont2 a 8x8, en vez de la de SGDK (petición del
 # usuario del 2026-12-04). python3 tools/ml_font8.py
 TILESET gameFont "sprite/font8.png" NONE NONE ROW
+
+// Campaña: arte PROVISIONAL, tools/camp_art.py
+SPRITE foeMole     "sprite/foe_mole.png"    2 2 NONE
+SPRITE foeHopper   "sprite/foe_hopper.png"  2 2 NONE
+SPRITE foeMother   "sprite/foe_mother.png"  2 2 NONE
+SPRITE foeSpitter  "sprite/foe_spitter.png" 2 2 NONE
+SPRITE foeSpit     "sprite/foe_spit.png"    2 2 NONE
+SPRITE queenSprite "sprite/queen.png"       3 3 NONE
+SPRITE giftSprite  "sprite/gift.png"        1 1 NONE
+# La bala del MEGA: python3 tools/mega_art.py (48 tiles, sin optimizar)
+TILESET megaTiles  "sprite/mega.png"        NONE NONE ROW
+# Lo que lleva cada caja sorpresa: python3 tools/gift_icons.py
+TILESET giftIcons  "sprite/gift_icons.png"  NONE NONE ROW

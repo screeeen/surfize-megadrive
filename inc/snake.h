@@ -123,6 +123,10 @@ bool Snake_closestHead(s16 x, s16 y, s16 *outX, s16 *outY, s32 *best);
 // posición en Snake_lastKillX/Y, como un impacto.
 void Snake_killSlot(u16 slot);
 
+// La bala del MEGA: mata una cabeza que toque la caja, sin mirar su hp.
+// FALSE si no queda ninguna. La posición, en Snake_lastKillX/Y.
+bool Snake_smash(s16 x, s16 y, s16 w, s16 h);
+
 // Versión de punto de Snake_hit, para las astillas (ver inc/enemy.h).
 bool Snake_hitPoint(s16 x, s16 y, bool *killed, bool *body);
 

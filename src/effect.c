@@ -149,7 +149,10 @@ static const u8 flashOrders[6][3] =
     { FLASH_BLUE,  FLASH_WHITE, FLASH_RED   }, { FLASH_BLUE,  FLASH_RED,   FLASH_WHITE },
 };
 
+void Effect_bombCancel(void);
+
 static const u8 *flashOrder;    // el de los rayos en curso; NULL: la bomba
+static bool flashShort;         // el en curso es el de un disparo
 
 // La paleta guardada a medio camino del color (tr, tg, tb): 8 o 0 por canal.
 static void flashTint(u16 tr, u16 tg, u16 tb)
@@ -185,6 +188,7 @@ static void flashStart(const u8 *order)
     if ((bombTimer == 0) && !discSaved) PAL_getColors(0, bombSaved, 64);
     discSaved = FALSE;
 
+    flashShort = FALSE;
     flashOrder = order;
     flashColor(order ? order[0] : FLASH_WHITE);
     bombTimer = BOMB_LIFE;
@@ -387,6 +391,32 @@ bool Effect_bombDiscTick(void)
 
 // Devuelve la paleta de antes. Lo llaman el final del blancazo y la muerte
 // del jugador, que pone su propio blanco en el color de fondo.
+void Effect_shotFlash(u16 frames)
+{
+    if (discOn || discSaved || (bombTimer && !flashShort)) return;
+
+    flashStart(NULL);
+    bombTimer = frames;
+    flashShort = TRUE;
+
+    // El primer golpe, la pantalla entera en blanco; bombUpdate la deja
+    // enseguida a medias.
+    {
+        u16 i;
+
+        for (i = 0; i < 64; i++) bombPal[i] = 0x0EEE;
+        PAL_setColors(0, bombPal, 64, DMA_QUEUE);
+    }
+}
+
+void Effect_shotFlashCancel(void)
+{
+    if (flashShort && bombTimer) Effect_bombCancel();
+    flashShort = FALSE;
+}
+
+bool Effect_flashBusy(void) { return bombTimer || discOn || discSaved; }
+
 void Effect_bombCancel(void)
 {
     discEnd();
@@ -402,6 +432,7 @@ static void bombUpdate(void)
 {
     if (bombTimer == 0) return;
     if (--bombTimer == 0) PAL_setColors(0, bombSaved, 64, DMA_QUEUE);
+    else if (flashShort && (bombTimer == 2)) flashColor(FLASH_WHITE);
     else if (flashOrder)
     {
         if (bombTimer == (BOMB_LIFE - FLASH_STEP))            flashColor(flashOrder[1]);
@@ -599,6 +630,13 @@ static void holoRingClear(void)
         holoRingHide(&holoRings[i]);
     }
     holoRingLive = 0;
+}
+
+u16 Effect_borrowDeathTiles(u16 count)
+{
+    if (deathStream.cap < count) SYS_die("mega: no cabe en el fogonazo");
+    VStream_invalidate(deathSprite);
+    return deathStream.base;
 }
 
 void Effect_initAll(void)

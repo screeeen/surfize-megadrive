@@ -133,6 +133,12 @@ void Shake_start(u16 time, fix16 magnitude, fix16 fade);
 // mismos frames arriba. Medido: 70 frames de la bomba a la cámara quieta.
 #define Shake_bomb()        Shake_start(GML_FRAMES(10), SHAKE_MAG(150), SHAKE_FADE(2.4))
 
+// --- El retroceso del MEGA (invención) ---------------------------------------
+
+// La vista se echa atrás (x, y) px, en contra del disparo: (x, y) apunta
+// hacia donde sale la bala. Vuelve en cinco frames, a la mitad cada uno.
+void Shake_recoil(s16 x, s16 y);
+
 // --- Las dos ---------------------------------------------------------------
 
 // Una vez por frame, mientras corra la partida.

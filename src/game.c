@@ -18,6 +18,9 @@
 #include "powerup.h"
 #include "menu.h"
 #include "audio.h"
+#include "campaign.h"
+#include "foes.h"
+#include "gifts.h"
 #include "shake.h"
 #include "debris.h"
 #include "flyer.h"
@@ -78,6 +81,7 @@ static u16 debugBgPad;
 u32   g_score;
 u16   g_level;
 u32   g_levelNext;
+bool  g_campaignRun;
 u16   g_kills;
 u32   g_lastScore;
 u16   g_maxKills;
@@ -395,6 +399,11 @@ static void mlPowWave(u16 r)
     }
 }
 
+static u8  campType;        // CampType de la arena; CAMP_REFUGE (0) en arcade
+static u16 campWaveN;       // oleadas en la arena
+static u16 campHeld;        // naves holo recogidas (CAPTIVES)
+static u16 campHoloF;       // lo que falta para la siguiente holo
+
 static void mlWave(void)
 {
     const u16 index = (u16)(g_score % ML_WAVE_MOD);
@@ -410,8 +419,23 @@ static void mlWave(void)
     // case 27: globales.OLEADA = "!!!" (S/gameControl.cs:597).
     if (r == ML_WAVE_ALERT) HUD_waveAlert();
 
-    for (i = 0; i < w->spiders; i++) mlCreateSpider();
-    for (i = 0; i < snakes; i++) mlCreateSnake();
+    // NEST: cada gusano de la oleada es una araña más. PIT: sólo gusanos, y
+    // de vez en cuando un Topo.
+    if (campType == CAMP_NEST)
+    {
+        for (i = 0; i < (w->spiders + snakes); i++) mlCreateSpider();
+    }
+    else if (campType == CAMP_PIT)
+    {
+        if (!snakes && w->spiders) snakes = 1;
+        for (i = 0; i < snakes; i++) mlCreateSnake();
+        if ((++campWaveN & 7) == 0) mlCreateSpider();
+    }
+    else
+    {
+        for (i = 0; i < w->spiders; i++) mlCreateSpider();
+        for (i = 0; i < snakes; i++) mlCreateSnake();
+    }
     mlPowWave(r);
 }
 
@@ -423,7 +447,7 @@ static void addKills(u16 n)
     if (n == 0) return;
 
     g_score += (u32)n * g_level;
-    if (g_lastScore < g_score) g_lastScore = g_score;
+    if (!g_campaignRun && (g_lastScore < g_score)) g_lastScore = g_score;
     g_kills += n;
     // Bloque 10: los logros de puntuación (100, 1000, 10000).
     if (g_score >= g_achNextScore) Achieve_score(g_score);
@@ -440,7 +464,7 @@ static void scoreKills(u16 killed, u16 snakeKills)
     // usuario (Q5) se corrige y TODA baja suma level, también la metralla
     // del GML. Divergencia deliberada, ver docs/PORT_AUDIT_GML.md.
     g_score += (u32)killed * g_level;
-    if (g_lastScore < g_score) g_lastScore = g_score;
+    if (!g_campaignRun && (g_lastScore < g_score)) g_lastScore = g_score;
     g_kills += killed;
     // Bloque 10: los logros de puntuación.
     if (g_score >= g_achNextScore) Achieve_score(g_score);
@@ -562,6 +586,7 @@ void Game_init(void)
     Debris_initAll();
     Flyer_initAll();
     Pow_initAll();
+    Gifts_init();
     // La estela de la nave (bloque 12), por debajo de casi todo.
     Trail_init();
     // El aro de recoger una nave holo (2026-11-27): lo último del pool, que
@@ -654,8 +679,39 @@ void Game_init(void)
     Audio_splashMusic();
 }
 
+bool Game_isRecord(void)
+{
+    return !g_campaignRun && (g_score > g_bestAtStart);
+}
+
+// La arena de campaña: bajas que faltan (en la fila CAMP_ROW) y, cumplido el
+// objetivo, CAMP_CLEAR_F frames de "ARENA CLEAR!" antes de volver al mapa.
+#define CAMP_ROW            25
+#define CAMP_CLEAR_F        100
+
+static u16 campShown;       // bajas que enseña la fila (0xFFFF: ninguna)
+static u16 campClearT;
+static u16 campSecs;        // segundos de tiempo corriendo en la arena
+static u16 campSecF;        // frames del segundo en curso
+static u16 campTint;        // el color del fondo de la arena
+static u16 campBoxF;        // lo que falta para la caja sorpresa
+static u16 campRowKey;      // lo que enseña la fila, para no repintarla
+static u16 arcBoxF;         // arcade: lo que falta para la caja
+static u16 arcRowKey;       // arcade: el regalo que enseña la fila
+
 void Game_start(void)
 {
+    g_campaignRun = FALSE;
+    campClearT = 0;
+    campType = CAMP_REFUGE;
+    Hole_setOpen(HOLE_ALL);
+    Bg_setTint(BG_TINT_NONE);
+    Enemy_setCast(NULL, 0);
+    Gifts_reset();
+    Gifts_newArcade();
+    arcBoxF = ARCADE_BOX_F;
+    arcRowKey = 0;
+    Camp_streakReset();
     // La vista se recentra antes de repintar: el plano A va desplazado si la
     // partida anterior murió a mitad de una sacudida (ver inc/shake.h).
     Shake_stop();
@@ -735,6 +791,284 @@ void Game_start(void)
 #endif
 }
 
+// De qué clase sale cada araña de cada nodo (en orden y vuelta).
+#ifndef CAMPAIGN_FORCE_ENEMY
+static const u8 castRuins[]    = { 0 };
+static const u8 castRuins2[]   = { 0, 0, 0, FOE_HOPPER, 0, 0 };
+static const u8 castNest[]     = { 0, 0, FOE_MOLE, FOE_HOPPER };
+static const u8 castNest2[]    = { 0, FOE_HOPPER, 0, FOE_MOTHER, FOE_MOLE };
+static const u8 castPit[]      = { FOE_MOLE };
+static const u8 castCaptives[] = { 0, 0, 0, FOE_SPITTER, 0, FOE_MOLE };
+static const u8 castSanctum[]  = { 0, FOE_HOPPER, 0, FOE_SPITTER, 0, FOE_MOLE };
+#define CAST(a)     { a, sizeof(a) }
+static const struct { const u8 *list; u16 count; } nodeCast[CAMP_NODES] =
+{
+    { NULL, 0 },        CAST(castRuins),    CAST(castNest),
+    CAST(castRuins2),   CAST(castPit),      CAST(castCaptives),
+    { NULL, 0 },        CAST(castNest2),    CAST(castSanctum),
+};
+#endif
+
+static void setCast(void)
+{
+#ifdef CAMPAIGN_FORCE_ENEMY
+    static const u8 forced[] = { CAMPAIGN_FORCE_ENEMY };
+
+    Enemy_setCast(forced, 1);
+#else
+    Enemy_setCast(nodeCast[Camp_current()].list, nodeCast[Camp_current()].count);
+#endif
+}
+
+// El FOSO deja abierto un agujero sí y otro no.
+#define CAMP_PIT_HOLES      0x15
+#define CAMP_HOLO_EVERY_F   200
+#define CAMP_HOLO_WAITING   2
+
+static void startArena(void)
+{
+    static const u8 tint[] = { BG_TINT_NONE, BG_TINT_NONE, BG_TINT_RED, BG_TINT_NONE,
+                               BG_TINT_NONE, BG_TINT_PURPLE };
+    u16 lv;
+
+    Game_start();
+    g_campaignRun = TRUE;
+    campType = Camp_nodes[Camp_current()].type;
+    campShown = 0xFFFF;
+    campRowKey = 0xFFFF;
+    campSecs = campSecF = 0;
+    campWaveN = campHeld = 0;
+    campHoloF = 1;
+    campBoxF = GIFT_BOX_F;
+#ifdef CAMPAIGN_FORCE_GIFT
+    campBoxF = 1;
+#endif
+    campTint = tint[campType];
+    Bg_setTint(campTint);
+    if (campType == CAMP_PIT) Hole_setOpen(CAMP_PIT_HOLES);
+    // Las naves holo de una arcade anterior no se vienen.
+    Proj_clearAll();
+
+    // El nivel del nodo, con su primer umbral.
+    lv = Camp_level();
+    if (lv > 1)
+    {
+        u16 kills = LEVEL_KILLS_34(LEVEL_KILLS_BASE + (LEVEL_KILLS_INC * (lv - 1)));
+
+        if (kills > LEVEL_KILLS_MAX) kills = LEVEL_KILLS_MAX;
+        g_level = lv;
+        g_levelNext = (u32)kills * lv;
+    }
+    setCast();
+}
+
+// Lo que sólo hacía la muerte (guardar la munición) y lo que deja una arena a
+// medias, antes de ir al mapa.
+static void arenaCleanup(void)
+{
+    Hole_clearTextRow(CAMP_ROW);
+    Enemy_clearAll();
+    Snake_clearAll();
+    Proj_clearAll();
+    MLPow_clear();
+    Beam_burstStop();
+    Beam_clear();
+    Effect_bombCancel();
+    Bg_setTint(BG_TINT_NONE);
+    Effect_clearAll();
+    Debris_clearAll();
+    Flyer_clearAll();
+    Trail_clear();
+    Pow_replaceAll();
+    Gifts_reset();
+    Enemy_setCast(NULL, 0);
+    Hole_setOpen(HOLE_ALL);
+    Shake_stop();
+    hitstopMs = 0;
+    bombSeq = 0;
+}
+
+// Con un blancazo en marcha la paleta buena es la que él guardó: se espera.
+static void Bg_setTintSafe(u16 tint)
+{
+    if (!Effect_flashBusy()) Bg_setTint(tint);
+}
+
+// La caja cogida. El IMÁN echa a volar lo que haya y se acaba.
+static void openGift(void)
+{
+    if (Gifts_open(!g_campaignRun) == GIFT_MAGNET) Pow_magnetStart();
+}
+
+// Lo que el IMÁN ha traído hasta la nave en este frame.
+static void magnetUpdate(s16 px, s16 py)
+{
+    u16 ammo;
+    u16 value = Pow_magnetStep(px, py, &ammo);
+
+    if (value)
+    {
+        if (g_campaignRun) value *= Camp_coinMult();
+        g_coins += value;
+        g_coinsEarned += value;
+        Achieve_coins(value);
+    }
+    if (ammo)
+    {
+        g_playerBullets += ammo;
+        Flyer_spawn(player.e.x, player.e.y, 0, g_playerBullets);
+    }
+    if (value || ammo) Audio_sfx(SFX_ML_POWUP);
+}
+
+// La caja sorpresa: una cada 'period' frames de tiempo corriendo, si no hay
+// otra esperando.
+static void giftBox(u16 *left, u16 period)
+{
+    fix16 x, y;
+
+    if (!*left || --*left) return;
+
+    *left = period;
+#ifdef CAMPAIGN_FORCE_GIFT
+    openGift();             // prueba: sin ir a por la caja
+#endif
+    if (!Pow_count(POW_REPLICA))
+    {
+        Entity_mlRandomPos(&x, &y);
+        Pow_setBoxIcon(Gifts_peek(!g_campaignRun));
+        Pow_spawnML(POW_REPLICA, x, y);
+    }
+}
+
+// Una vez por frame de tiempo corriendo en arcade: la caja, el tinte del
+// HIELO y la fila con el regalo activo.
+static void arcadeUpdate(void)
+{
+    u16 secs = 0;
+    const char *gift;
+    u16 key;
+
+    Bg_setTintSafe(Gifts_frozen() ? BG_TINT_BLUE : BG_TINT_NONE);
+    giftBox(&arcBoxF, ARCADE_BOX_F);
+
+    gift = Gifts_status(&secs);
+    key = gift ? ((u16)gift[0] << 8) + secs : 0;
+    if (key == arcRowKey) return;
+
+    arcRowKey = key;
+    if (gift)
+    {
+        char buf[16];
+
+        sprintf(buf, "  %s %u  ", gift, secs);
+        Hole_drawTextRow(buf, (40 - strlen(buf)) / 2, CAMP_ROW);
+    }
+    else Hole_clearTextRow(CAMP_ROW);
+}
+
+// Una vez por frame en una arena de campaña. TRUE: se ha vuelto al mapa.
+static bool campaignUpdate(void)
+{
+    if (campClearT)
+    {
+        if (--campClearT) return FALSE;
+
+        // El premio, una vez: la arena limpia ya no se vuelve a jugar.
+        {
+            const u16 prize = Camp_nodes[Camp_current()].reward;
+
+            if (campType == CAMP_NEST)          g_playerBullets += prize * Pow_packAmmo(g_weaponIndex);
+            else if (campType == CAMP_CAPTIVES) Camp_rescue(prize);
+            else                                g_coins += prize;
+        }
+        g_ammo[g_weaponIndex] = g_playerBullets;
+        arenaCleanup();
+        playerIn = FALSE;
+        sprHide(playerSprite);
+        VStream_invalidate(playerSprite);
+        Camp_win();
+        Menu_enterMap();
+        g_state = GAME_MENU;
+        return TRUE;
+    }
+
+    // Sólo se llega aquí con el tiempo corriendo (playUpdate vuelve antes con
+    // el tiempo parado), así que aguantar parado no cuenta.
+    if (campClearT == 0) Bg_setTintSafe(Gifts_frozen() ? BG_TINT_BLUE : campTint);
+
+    if (++campSecF >= (IS_PAL_SYSTEM ? 50 : 60)) { campSecF = 0; campSecs++; }
+
+    {
+        const u16 goal = Camp_goal();
+        u16 have = (campType == CAMP_NEST)     ? campSecs
+                 : (campType == CAMP_CAPTIVES) ? campHeld
+                 : (campType == CAMP_SANCTUM)  ? (Enemy_queenDead() ? 1 : 0)
+                 : g_kills;
+
+        if (have > goal) have = goal;
+
+        if ((have >= goal) && !bombSeq)
+        {
+            campClearT = CAMP_CLEAR_F;
+            Enemy_clearAll();
+            Snake_clearAll();
+            MLPow_clear();
+            Effect_bombFlash();
+            Audio_sfx(SFX_ML_AWESOME);
+            Hole_drawTextRow("      ARENA CLEAR!      ", 8, CAMP_ROW);
+        }
+        else
+        {
+            u16 secs = 0;
+            const char *gift = Gifts_status(&secs);
+            const u16 mult = Camp_coinMult();
+            const u16 hp = (campType == CAMP_SANCTUM) ? Enemy_queenHp() : 0;
+            const u16 key = (have * 97) + (secs * 11) + (mult * 5) + (gift ? gift[0] : 0) + (hp * 131);
+
+            if ((have != campShown) || (key != campRowKey))
+            {
+                char buf[32], extra[16];
+
+                campShown = have;
+                campRowKey = key;
+                extra[0] = 0;
+                if (gift && secs) sprintf(extra, "%s %u", gift, secs);
+                else if (gift)    sprintf(extra, "%s", gift);
+                else if (mult > 1) sprintf(extra, "COINS X%u", mult);
+                if (campType == CAMP_NEST)          sprintf(buf, "SURVIVE %3u  %-11s", goal - have, extra);
+                else if (campType == CAMP_CAPTIVES) sprintf(buf, "RESCUE %u/%u   %-11s", have, goal, extra);
+                else if (campType == CAMP_SANCTUM)  sprintf(buf, "QUEEN %3u    %-11s", hp, extra);
+                else                                sprintf(buf, "TARGET %2u/%-2u %-11s", have, goal, extra);
+                Hole_drawTextRow(buf, 8, CAMP_ROW);
+            }
+        }
+    }
+
+    if ((campType == CAMP_CAPTIVES) && !--campHoloF)
+    {
+        fix16 x, y;
+
+        campHoloF = CAMP_HOLO_EVERY_F;
+        if (Proj_holoInert() < CAMP_HOLO_WAITING)
+        {
+            Entity_mlRandomPos(&x, &y);
+            Proj_spawnHolo(x, y, FALSE);
+        }
+    }
+
+#ifdef CAMPAIGN_TEST_BOMB
+    // Prueba: una bomba sobre la nave a los 3 s.
+    if ((campSecs == 3) && !campSecF) Pow_spawnML(POW_BOOM, player.e.x, player.e.y);
+#endif
+
+    // La caja sorpresa y la racha, con el tiempo corriendo.
+    Camp_streakTick();
+    giftBox(&campBoxF, GIFT_BOX_F);
+
+    return FALSE;
+}
+
 // La nave en rojo: el frame que tiene subido, recoloreado y subido encima.
 static void tintShipRed(void)
 {
@@ -764,6 +1098,8 @@ void Game_killPlayer(void)
     // La canción del splash, si aún sonaba, se para al morir (petición del
     // usuario del 2026-12-05).
     Audio_splashEnd();
+    Gifts_reset();
+    if (!g_campaignRun) Hole_clearTextRow(CAMP_ROW);
 
     // La munición que sobra se queda en su arma (Q10, ver Game_start).
     g_ammo[g_weaponIndex] = g_playerBullets;
@@ -818,6 +1154,8 @@ static void dyingStep(void)
     Effect_updateWorld();
     Flyer_updateAll();
     Trail_age();
+    // El tinte del HIELO se va con la nave (si hay un blancazo, al acabar).
+    if (!g_campaignRun) Bg_setTintSafe(BG_TINT_NONE);
     // runOut() del HUD va con Time.deltaTime: a la quinta parte.
     HUD_menuTick();
 }
@@ -874,6 +1212,24 @@ static void dyingUpdate(void)
     if (!Shake_active())
     {
         Game_checkWeapons();
+        // En campaña, mientras queden naves se vuelve al mapa; sin ellas la
+        // campaña acaba en el game over de siempre.
+        if (g_campaignRun && Camp_active())
+        {
+            Hole_clearTextRow(CAMP_ROW);
+            {
+                const bool alive = Camp_death();
+
+                arenaCleanup();
+                if (alive)
+                {
+                    Menu_enterMap();
+                    g_state = GAME_MENU;
+                    return;
+                }
+            }
+            Camp_stop();
+        }
         Menu_enter();
         // toGameOverRoom -> setData (S/gameControl.cs:906-914) guardaba
         // récord, arma, partidas, sonido y música en PlayerPrefs. Aquí no se
@@ -911,7 +1267,9 @@ static bool startSequence(void)
 
         if (startFrames == ML_START_SNAKE_F)
         {
-            mlCreateSnake();
+            if (campType == CAMP_NEST) mlCreateSpider();
+            else                       mlCreateSnake();
+            if (campType == CAMP_SANCTUM) Enemy_spawnQueen();
             waveTimer = 0;
         }
     }
@@ -945,7 +1303,7 @@ static bool startSequence(void)
     }
 #endif
 
-    if (startFrames >= ML_START_SNAKE_F)
+    if ((startFrames >= ML_START_SNAKE_F) && !campClearT && !Gifts_frozen())
     {
         if (waveTimer == 0)
         {
@@ -1043,6 +1401,7 @@ static void stoppedUpdate(void)
     // inactiva, los rayos (que pueden acabar y limpiar la pantalla con el
     // tiempo parado) y el temporizador de enemyMov (bloque 8: re-sortea el
     // estado y el destino aunque el bicho no se mueva).
+    Effect_shotFlashCancel();
     Enemy_tickFrozen();
     Snake_tickFrozen();
     Pow_tickFrozen();
@@ -1151,13 +1510,16 @@ static void playUpdate(u16 pad)
     // Orden del original: la IA de los enemigos está en su evento Begin Step
     // (Step_1), antes del Step del jugador (Step_0), así que los enemigos
     // apuntan a la posición del jugador del frame anterior.
-    PROF_START(PROF_ENEMY);
-    Enemy_updateAll(TRUE, player.e.x, player.e.y);
-    PROF_STOP(PROF_ENEMY);
+    if (!Gifts_frozen())
+    {
+        PROF_START(PROF_ENEMY);
+        Enemy_updateAll(TRUE, player.e.x, player.e.y);
+        PROF_STOP(PROF_ENEMY);
 
-    PROF_START(PROF_SNAKE);
-    Snake_updateAll(TRUE, player.e.x, player.e.y);
-    PROF_STOP(PROF_SNAKE);
+        PROF_START(PROF_SNAKE);
+        Snake_updateAll(TRUE, player.e.x, player.e.y);
+        PROF_STOP(PROF_SNAKE);
+    }
 
     PROF_START(PROF_PLAYER);
     Player_update(&player, pad);
@@ -1195,13 +1557,18 @@ static void playUpdate(u16 pad)
         // PIVOT y el PARA del GML entran en el mismo bucle con su cadencia
         // del GML, y gastan aunque el arma no cree nada (el pivote ya
         // puesto, o la bala del PARA viva), como allí.
+        // El regalo CHAIN: la bala fina, mucho más deprisa. El arma y su
+        // munición esperan.
+        if (Gifts_rapid() && (player.controlTime > GIFT_CHAIN_SHOT_F))
+            player.controlTime = GIFT_CHAIN_SHOT_F;
+
         if (hasTarget)
         {
             if (player.controlTime > 1)
             {
                 player.controlTime--;
             }
-            else if (g_playerBullets > 0)
+            else if ((g_playerBullets > 0) && !Gifts_rapid())
             {
                 static const u8 cadence[WPN_COUNT] =
                 {
@@ -1249,6 +1616,7 @@ static void playUpdate(u16 pad)
                     // playerMovement: CoinsManager.addCoins(coinTypeVar), al
                     // saldo y a las monedas de esta partida, y
                     // playPillarPaqueteClip (S/playerMovement.cs:190).
+                    if (g_campaignRun) got.value *= Camp_coinMult();
                     g_coins += got.value;
                     g_coinsEarned += got.value;
                     // Bloque 10: las monedas recogidas en total.
@@ -1297,12 +1665,19 @@ static void playUpdate(u16 pad)
                     Shake_small(ML_SHAKE_RAYS_F);
                     break;
 
+                case POW_REPLICA:       // la caja sorpresa
+                    openGift();
+                    Audio_sfx(SFX_ML_POWUP);
+                    break;
+
                 default:
                     break;
             }
 
         }
     }
+
+    magnetUpdate(px, py);
 
     // "NaveProxy": la nave toca una holo y la activa (setWorking), con la voz
     // repetea si no lo estaba.
@@ -1312,6 +1687,7 @@ static void playUpdate(u16 pad)
         // naveProxyController.setWorking: playRepeteaClip (:43).
         Audio_sfx(SFX_ML_REPETEA);
         Achieve_unlock(ACH_HOLO);
+        if (g_campaignRun) campHeld++;
     }
 
     // Los rayos de MonsterLite (RayoScr.Update).
@@ -1327,6 +1703,14 @@ static void playUpdate(u16 pad)
     // La metralla de oEstallido mata igual que una bala (Collision_oDestro).
     killed += Debris_updateAll(&snakeKills);
     PROF_STOP(PROF_PROJ);
+
+    killed += Gifts_update(px, py, player.e.angle, &snakeKills);
+#if !PORT_NO_HITSTOP
+    if (Gifts_takeShot()) hitstopMs += GIFT_MEGA_FREEZE_MS;
+#else
+    (void)Gifts_takeShot();
+#endif
+    if (g_campaignRun) Camp_streakKills(killed);
 
     if (killed) scoreKills(killed, snakeKills);
 
@@ -1348,7 +1732,14 @@ static void playUpdate(u16 pad)
     // araña, 9,6 px la cabeza y los eslabones, bloque 8).
     // Con la bomba ya tocada la nave está a salvo: los enemigos mueren con
     // ella aunque estalle unos frames después.
-    if (!bombSeq && (Enemy_collides(px, py) || Snake_collides(px, py)))
+#ifdef CAMPAIGN_TEST_GOD
+    if (!g_campaignRun)
+#endif
+#ifdef ARCADE_TEST_GOD
+    if (g_campaignRun)
+#endif
+    if (!bombSeq && (Enemy_collides(px, py) || Snake_collides(px, py))
+        && !(g_campaignRun && Gifts_absorb()))
     {
 #if !PORT_STRESS || defined(PORT_STRESS_MORTAL)
         Game_killPlayer();
@@ -1375,6 +1766,9 @@ static void playUpdate(u16 pad)
     Effect_updateAll();
     Flyer_updateAll();
     PROF_STOP(PROF_EFFECT);
+
+    if (!g_campaignRun) arcadeUpdate();
+    else if (campaignUpdate()) return;
 
     PROF_START(PROF_HUD);
     HUD_update();
@@ -1470,10 +1864,25 @@ void Game_update(void)
         // El arnés de medida no se lleva la música a la partida.
         if (g_state == GAME_SPLASH) Audio_splashLeave();
 #endif
+        if (Camp_active())
+        {
+            // Desde el mapa, a la arena elegida.
+            Menu_leave();
+            startArena();
+        }
+        else if (Menu_campaignSelected())
+        {
+            Menu_leave();
+            Camp_start();
+            Gifts_newRun();
+            Menu_enterMap();
+            g_state = GAME_MENU;
+        }
+        else
         {
             // La condición del NEW RECORD! del game over del que se sale;
             // antes de Game_start, que pone la puntuación a cero.
-            const bool record = (g_state == GAME_MENU) && (g_score > g_bestAtStart);
+            const bool record = (g_state == GAME_MENU) && Game_isRecord();
 
             Menu_leave();
             Game_start();

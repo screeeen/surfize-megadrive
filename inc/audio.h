@@ -53,6 +53,9 @@ typedef enum
     SFX_ML_DING,        // dingSnd (tono 3): la cuenta del game over
     SFX_ML_BTN_SHORT,   // buttonShortSnd
     SFX_ML_BTN_LONG,    // buttonLongSnd
+    SFX_ICE_TICK,       // el reloj del HIELO (tools/ice_tick.py)
+    SFX_ICE_TOCK,
+    SFX_MEGA_BOOM,      // cada disparo del MEGA (tools/mega_boom.py)
     SFX_COUNT
 } SfxId;
 

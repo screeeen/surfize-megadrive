@@ -7,6 +7,10 @@ s16 g_shakeY;
 static u16   bigLeft;
 static u16   smallLeft;
 
+#define RECOIL_F    5
+static u16   recoilLeft;
+static s16   recoilX, recoilY;
+
 // GML: stShake.
 static s16   shTime;
 static fix16 shMag;
@@ -52,6 +56,13 @@ void Shake_small(u16 frames)
     if (smallLeft < frames) smallLeft = frames;
 }
 
+void Shake_recoil(s16 x, s16 y)
+{
+    recoilX = x;
+    recoilY = y;
+    recoilLeft = RECOIL_F;
+}
+
 void Shake_start(u16 time, fix16 magnitude, fix16 fade)
 {
     // stShake no mira si ya hay una sacudida en curso: la sustituye, aunque la
@@ -71,13 +82,14 @@ void Shake_start(u16 time, fix16 magnitude, fix16 fade)
 
 bool Shake_active(void)
 {
-    return (bigLeft | smallLeft | shActive | g_shakeX | g_shakeY) != 0;
+    return (bigLeft | smallLeft | recoilLeft | shActive | g_shakeX | g_shakeY) != 0;
 }
 
 void Shake_stop(void)
 {
     bigLeft = 0;
     smallLeft = 0;
+    recoilLeft = 0;
     shActive = FALSE;
 
     if (g_shakeX | g_shakeY)
@@ -129,6 +141,18 @@ void Shake_update(void)
         g_shakeX = rnd(ML_SHAKE_BIG_X);
         g_shakeY = rnd(ML_SHAKE_BIG_Y);
         // La del GML sigue contando por debajo, como si fueran dos cámaras.
+        if (shActive) { const s16 x = g_shakeX, y = g_shakeY; gmlStep(); g_shakeX = x; g_shakeY = y; }
+        apply();
+        return;
+    }
+
+    if (recoilLeft)
+    {
+        const u16 k = RECOIL_F - recoilLeft--;
+
+        // g_shake positivo desplaza el mundo en negativo: en contra del tiro.
+        g_shakeX = recoilX >> k;
+        g_shakeY = recoilY >> k;
         if (shActive) { const s16 x = g_shakeX, y = g_shakeY; gmlStep(); g_shakeX = x; g_shakeY = y; }
         apply();
         return;

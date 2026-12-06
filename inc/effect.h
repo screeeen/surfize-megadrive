@@ -20,6 +20,10 @@
 // cada una resta 1 de hp a arañas y cabezas. Ver docs/PORT_AUDIT_GML.md.
 // ===========================================================================
 
+// El hueco de VRAM del fogonazo de la muerte, prestado mientras se juega (la
+// bala del MEGA). El fogonazo vuelve a subir lo suyo cuando le toque.
+u16  Effect_borrowDeathTiles(u16 count);
+
 void Effect_initAll(void);
 void Effect_spawn(fix16 x, fix16 y);
 
@@ -53,7 +57,14 @@ void Effect_bombFlash(void);
 // El mismo, para el power-up de rayos: blanco, rojo y azul seguidos, en orden
 // al azar.
 void Effect_raysFlash(void);
+// Un blancazo de 'frames' frames (cada disparo del MEGA). No pisa a los
+// largos. Effect_shotFlashCancel lo quita ya: con el tiempo parado nadie le
+// lleva la cuenta.
+void Effect_shotFlash(u16 frames);
+void Effect_shotFlashCancel(void);
 void Effect_bombCancel(void);
+// TRUE mientras la paleta esté cambiada por la bomba o los rayos.
+bool Effect_flashBusy(void);
 
 // El aro de cuando la nave recoge (activa) una nave holo: petición del
 // usuario del 2026-11-27, no sale ni de MonsterLite ni del GML. Sólo dibujo:

@@ -65,6 +65,16 @@ bool Pow_collect(s16 cx, s16 cy, u8 weaponIndex, PowerPickup *out);
 // regala al comprarla en la tienda (src/menu.c, decisión del 2026-11-28).
 u16 Pow_packAmmo(u8 weapon);
 
+// El IMÁN: todas las monedas y paquetes de la pantalla (la bomba y los rayos
+// se quedan) vuelan hasta la nave con arranque y frenada suaves.
+// Pow_magnetStep, una vez por frame de tiempo corriendo: devuelve el valor de
+// las monedas que han llegado en éste y en *ammo la munición de los paquetes.
+void Pow_magnetStart(void);
+u16  Pow_magnetStep(s16 x, s16 y, u16 *ammo);
+
+// La caja sorpresa (POW_REPLICA) enseña el icono del regalo 'icon' (GiftId).
+void Pow_setBoxIcon(u16 icon);
+
 u16 Pow_count(u8 type);
 
 // El rayo de LASER y MOIRE choca con lo que hay en el suelo (en MonsterLite

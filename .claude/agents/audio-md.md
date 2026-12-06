@@ -19,7 +19,7 @@ Eres el especialista en audio del port de **arena** a **Sega Mega Drive** con SG
 - `src/audio.c`, `inc/audio.h`: cómo se lanzan los efectos, prioridades y canales.
 - `res/resources.res`: los WAV y su driver (XGM2).
 - `docs/PORT_AUDIT_GML.md` (secciones de sonido del bloque 12, mezclas de bomba y rayos) y `docs/MONSTERLITE_DECISIONES.md`.
-- Decisiones del usuario que NO se reabren: no hay música en partida; la música del menú se queda como está; las mezclas por evento de bomba (`Boom + bombaamarilla + xplosions`) y rayos (`bombaamarilla + rays`).
+- Decisiones del usuario que NO se reabren: no hay música en partida, salvo serpentSong en la primera partida y tras un récord (2026-12-05, ver `docs/MONSTERLITE_DECISIONES.md`); la música del menú se queda como está; las mezclas por evento de bomba (`Boom + bombaamarilla + xplosions`) y rayos (`bombaamarilla + rays`).
 - Fuentes: MonsterLite (`~/MonsterLite/MonsterLite_ultimo_commit/Assets/`, la referencia) y el GML (`/Users/miguelangelalvarez/Desktop/___pendireve/game maker move/surfize_changes/sounds/`).
 
 # Cómo trabajas

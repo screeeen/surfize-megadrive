@@ -309,6 +309,8 @@ static void overlay(u32 *buf, const u32 *src)
     }
 }
 
+static u16 holeOpen = HOLE_ALL;
+
 bool Hole_cellPixels(s16 col, s16 row, u32 *buf)
 {
     u16 i;
@@ -320,7 +322,7 @@ bool Hole_cellPixels(s16 col, s16 row, u32 *buf)
     {
         const u8 t = cellOf(i, col, row);
 
-        if ((t == HOLE_EMPTY) || (holeCell[t] == HOLE_EMPTY)) continue;
+        if ((t == HOLE_EMPTY) || (holeCell[t] == HOLE_EMPTY) || !(holeOpen & (1 << i))) continue;
 
         overlay(buf, holeGreen[holeActive[i] ? 1 : 0][holeCell[t]]);
         any = TRUE;
@@ -1068,7 +1070,8 @@ static void drawOne(u16 i)
 
             {
                 const s16 k = sharedIndex(cx, cy);
-                const u16 attr = (k >= 0) ? composeShared(k) : cellAttr(i, t);
+                const u16 attr = (k >= 0) ? composeShared(k)
+                               : (holeOpen & (1 << i)) ? cellAttr(i, t) : 0;
 
                 // Una letra encima: no se pisa; la fila se vuelve a componer
                 // con la variante nueva (ver Hole_textUpdate).
@@ -1097,7 +1100,7 @@ void Hole_rowTiles(s16 row, u16 *buf, u16 cols)
     {
         const u16 cx = rcCol[e];
 
-        if (cx >= cols) continue;
+        if ((cx >= cols) || !(holeOpen & (1 << rcHole[e]))) continue;
 
         buf[cx] = TILE_ATTR_FULL(PAL2, FALSE, FALSE, FALSE,
                                  holeActive[rcHole[e]] ? holeRedTile[rcIdx[e]] : (holeTileBase + rcIdx[e]));
@@ -1114,6 +1117,17 @@ void Hole_rowTiles(s16 row, u16 *buf, u16 cols)
 }
 
 static bool holdDraw;
+
+bool Hole_isOpen(u16 i) { return (holeOpen & (1 << i)) != 0; }
+
+void Hole_setOpen(u16 mask)
+{
+    if (mask == holeOpen) return;
+
+    holeOpen = mask;
+    if (!++holeUnderGen) holeUnderGen = 1;
+    if (!holdDraw) Hole_draw();
+}
 
 void Hole_holdDraw(bool hold)
 {
@@ -1158,6 +1172,8 @@ s32 Hole_rayFirst(s16 ox, s16 oy, fix16 c, fix16 s)
 
     for (i = 0; i < HOLE_COUNT; i++)
     {
+        if (!(holeOpen & (1 << i))) continue;
+
         const s32 d = Coll_rayCircle(Hole_posX[i] - ox, Hole_posY[i] - oy, c, s,
                                      ML_X10_TO_F16(ML_RAY_R_HOLE_X10));
 
@@ -1177,12 +1193,18 @@ fix16 Hole_y(u16 i)
     return FIX16(Hole_posY[i % HOLE_COUNT]);
 }
 
+static u16 openHole(u16 h)
+{
+    while (!(holeOpen & (1 << h))) h = (h + 1 < HOLE_COUNT) ? (h + 1) : 0;
+    return h;
+}
+
 u16 Hole_snakeSpawn(void)
 {
     // MonsterLite: createSnake() hace posHoles[Random.Range(0, posHoles.Count)]
     // (S/enemyController.cs:150). El GML daba lo mismo: oCabeza1/Create_0,
     // trunc((N-1) - random(N-1)), o sea 0 .. N-1.
-    return random() % HOLE_COUNT;
+    return openHole(random() % HOLE_COUNT);
 }
 
 u16 Hole_spiderSpawn(void)
@@ -1190,6 +1212,6 @@ u16 Hole_spiderSpawn(void)
     // MonsterLite: createSpider() hace posHoles[Random.Range(0, posHoles.Count)]
     // (S/enemyController.cs:124), un agujero al azar, igual que el gusano.
     // (El GML las sacaba siempre del último: el bucle de oSpider/Create_0.)
-    return random() % HOLE_COUNT;
+    return openHole(random() % HOLE_COUNT);
 }
 

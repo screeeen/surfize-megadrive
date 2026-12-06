@@ -31,6 +31,9 @@ extern const u8 mlBtnShort[1792];
 extern const u8 mlBtnLong[5120];
 extern const u8 mlBombMix[25344];
 extern const u8 mlRaysMix[28672];
+extern const u8 iceTick[512];
+extern const u8 iceTock[512];
+extern const u8 megaBoom[5376];
 extern const SpriteDefinition playerShip;
 extern const SpriteDefinition spiderSprite;
 extern const SpriteDefinition snakeHead1;
@@ -61,5 +64,14 @@ extern const TileSet doctorTiles;
 extern const Image silogoImage;
 extern const TileSet barTile;
 extern const TileSet gameFont;
+extern const SpriteDefinition foeMole;
+extern const SpriteDefinition foeHopper;
+extern const SpriteDefinition foeMother;
+extern const SpriteDefinition foeSpitter;
+extern const SpriteDefinition foeSpit;
+extern const SpriteDefinition queenSprite;
+extern const SpriteDefinition giftSprite;
+extern const TileSet megaTiles;
+extern const TileSet giftIcons;
 
 #endif // _RES_RESOURCES_H_
